@@ -33,4 +33,10 @@ Each script's header lists its purpose, scopes, Entra roles, licence, parameters
 
 ## Marking a script as tested
 
-A script counts as tested only after the owner has run it in their own dev tenant. Change its header line from `Tested: not yet` to `Tested: YYYY-MM-DD` (the date it ran cleanly). The page shows the date next to the download link.
+A script counts as tested only after the owner has run it in their own dev tenant. Then run:
+
+```
+python tools/record-test.py <scenario-id>.ps1
+```
+
+It records today's date and the script's SHA-256 in `scripts/tested.json`, with `"environment": "dev tenant"` and nothing else (the build fails on any other field, so a tenant name, ID, domain or user can never be recorded). The page shows "✓ Tested" with the date while the script is unchanged, "Changed since last test" once it changes, and "Not yet tested in a tenant" when there is no entry. The script's own `Tested:` header line points to `tested.json`; the copy downloaded from the page carries the status instead.

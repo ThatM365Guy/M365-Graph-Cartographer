@@ -16,10 +16,12 @@ Usage:
 """
 import argparse
 import base64
+import datetime
 import hashlib
 import json
 import os
 import re
+import shutil
 
 MARKER = "/*__GRAPH_DATA__*/null"
 # The open service fans its sub-services over 160 degrees and an open sub-service needs room for 8 API bubbles. With
@@ -98,22 +100,110 @@ def validate(graph_map: dict, allow_unsorted: bool = False) -> list:
     return unsorted
 
 
-TESTED_RX = re.compile(r"^Tested:\s*(\d{4}-\d{2}-\d{2})", re.M)
+TESTED_LINE_RX = re.compile(r"^Tested:.*$", re.M)
+TESTED_FIELDS = {"tested", "sha256", "environment"}
+TESTED_ENVIRONMENTS = {"dev tenant"}   # never a tenant name, tenant ID, domain or user
+SCRIPT_NAME_RX = re.compile(r"^[a-z0-9][a-z0-9-]*\.ps1$")
+# What the page and the downloaded script say for each status (see script_status).
+STATUS_LINE = {
+    "tested": "Ran end to end in a dev tenant with the read permissions listed. Results may differ in your tenant.",
+    "changed": "Tested {date}, but the script has changed since. Read it before you run it.",
+    "untested": "Written from Microsoft Learn but not yet run end to end. Read it before you run it.",
+}
 
 
-def load_scripts(folder: str) -> dict:
+def script_hash(path: str) -> str:
+    """SHA-256 of a scenario script as recorded in scripts/tested.json. Line endings are made LF first, so a Windows
+    checkout (CRLF) and the Actions runner (LF) give the same hash for the same script."""
+    with open(path, "rb") as f:
+        data = f.read()
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def load_tested(path: str, folder: str | None = None) -> dict:
+    """scripts/tested.json: {"<scenario-id>.ps1": {"tested": "YYYY-MM-DD", "sha256": "<64 hex>", "environment": "dev tenant"}}.
+    The owner adds an entry with tools/record-test.py after running a script in their dev tenant. Any other field, or a
+    value that isn't exactly that shape, fails the build, so a tenant name, ID, domain or user can never be recorded.
+    A missing file means nothing has been tested."""
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            rec = json.load(f)
+    except (OSError, ValueError) as e:
+        raise BuildError(f"cannot read {path}: {e}")
+    if not isinstance(rec, dict):
+        raise BuildError(f"{path} must be an object of script name -> test record")
+    errors = []
+    for name, v in rec.items():
+        if not SCRIPT_NAME_RX.match(name):
+            errors.append(f"'{name}' is not a script file name (<scenario-id>.ps1)")
+        elif folder and not os.path.exists(os.path.join(folder, name)):
+            errors.append(f"'{name}' is not in {folder}")
+        if not isinstance(v, dict):
+            errors.append(f"{name}: must be an object with tested, sha256 and environment")
+            continue
+        if set(v) != TESTED_FIELDS:
+            extra, missing = sorted(set(v) - TESTED_FIELDS), sorted(TESTED_FIELDS - set(v))
+            errors.append(f"{name}: " + "; ".join(([f"field(s) not allowed: {', '.join(extra)}"] if extra else []) +
+                                                 ([f"missing: {', '.join(missing)}"] if missing else [])))
+            continue
+        t = v["tested"]
+        try:
+            ok = isinstance(t, str) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", t)) and bool(datetime.date.fromisoformat(t))
+        except ValueError:
+            ok = False
+        if not ok:
+            errors.append(f"{name}: tested '{t}' is not a date (YYYY-MM-DD)")
+        if not (isinstance(v["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", v["sha256"])):
+            errors.append(f"{name}: sha256 must be 64 lower-case hex characters")
+        if v["environment"] not in TESTED_ENVIRONMENTS:
+            errors.append(f"{name}: environment must be one of {', '.join(sorted(TESTED_ENVIRONMENTS))} "
+                          f"(never a tenant name, tenant ID, domain or user)")
+    if errors:
+        raise BuildError(f"{path} check failed:\n  " + "\n  ".join(errors))
+    return rec
+
+
+def script_status(name: str, digest: str, tested: dict) -> dict:
+    """tested: the entry's hash matches the script; changed: there is an entry but the script has changed since;
+    untested: no entry."""
+    rec = tested.get(name)
+    if not rec:
+        return {"status": "untested", "line": STATUS_LINE["untested"]}
+    date = release_date(rec["tested"])
+    st = "tested" if rec["sha256"] == digest else "changed"
+    return {"status": st, "tested": rec["tested"], "testedText": date, "line": STATUS_LINE[st].format(date=date)}
+
+
+def status_comment(st: dict) -> str:
+    """The script header's Tested: line in the downloaded copy, so the status travels with the file."""
+    if st["status"] == "tested":
+        return f"Tested: {st['tested']}. {st['line']}"
+    if st["status"] == "changed":
+        return f"Tested: {st['tested']}, but the script has changed since. Read it before you run it."
+    return f"Tested: not yet. {st['line']}"
+
+
+def load_scripts(folder: str, tested_path: str | None = None) -> dict:
     """The read-only scenario scripts (scripts/scenarios/<scenario-id>.ps1), embedded so the page can offer them as
-    downloads without fetching anything. tested is the date in the header's 'Tested:' line, or '' for 'not yet'.
+    downloads without fetching anything. Each gets a test status from scripts/tested.json (next to the folder unless
+    tested_path is given) and its header's Tested: line is replaced with that status in the embedded copy.
     A missing folder gives {} (the Azure Function package has no scripts), and the page then shows no download links."""
     out = {}
     if not os.path.isdir(folder):
         return out
+    tested = load_tested(tested_path or os.path.join(os.path.dirname(os.path.abspath(folder)), "tested.json"), folder)
     for name in sorted(os.listdir(folder)):
         if name.endswith(".ps1"):
-            with open(os.path.join(folder, name), encoding="utf-8") as f:
+            path = os.path.join(folder, name)
+            with open(path, encoding="utf-8") as f:
                 text = f.read()
-            m = TESTED_RX.search(text.split("#>", 1)[0])
-            out[name[:-4]] = {"text": text, "tested": m.group(1) if m else ""}
+            st = script_status(name, script_hash(path), tested)
+            head, sep, rest = text.partition("#>")
+            if TESTED_LINE_RX.search(head):
+                text = TESTED_LINE_RX.sub(lambda m: status_comment(st), head, count=1) + sep + rest
+            out[name[:-4]] = {"text": text, **st}
     return out
 
 
@@ -134,7 +224,12 @@ def load_version(path: str = VERSION_FILE) -> dict:
         raise BuildError(f"{path}: version '{v}' is not semantic versioning (for example 0.10.0)")
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", rel):
         raise BuildError(f"{path}: released '{rel}' is not a date (YYYY-MM-DD)")
-    return {"version": v, "released": rel}
+    # Optional: the 90-second tour video. Empty means the phone screen shows only the still of the ring. The page
+    # links to it in a new tab and never embeds it, so the Content Security Policy needs no frame source for it.
+    tour = str(app.get("tourVideoUrl") or "")
+    if tour and not re.fullmatch(r"https://[^\s\"'<>]+", tour):
+        raise BuildError(f"{path}: tourVideoUrl '{tour}' must be empty or an https:// address")
+    return {"version": v, "released": rel, "tourVideoUrl": tour}
 
 
 def release_date(iso: str) -> str:
@@ -378,6 +473,19 @@ def render_auth(bridge: str) -> str:
             f"<script>{bridge}</script>\n<script>{run}</script>\n</body>\n</html>\n")
 
 
+# ---------------- link previews ----------------
+# social-preview.png is the one file served next to index.html and auth.html. The page never loads it: only the
+# og:image tag names it, for link previews on LinkedIn, Teams, Slack and the like. tools/build_preview.py makes it
+# (and its source, assets/social-preview.svg) from the start ring once per release; the build only copies it.
+PREVIEW_NAME = "social-preview.png"
+PREVIEW_SRC = os.path.join(ROOT, "assets", PREVIEW_NAME)
+
+
+def head_values(graph_map: dict) -> dict:
+    """Counts the page head and the phone screen quote, so their text never goes stale."""
+    return {"scenarios": len(graph_map.get("scenarios", [])), "services": len(graph_map.get("workloads", []))}
+
+
 def render(template: str, graph_map: dict, allow_unsorted: bool = False, scripts: dict | None = None,
            app: dict | None = None, live: dict | None = None) -> str:
     if "nodes" in graph_map:
@@ -385,7 +493,10 @@ def render(template: str, graph_map: dict, allow_unsorted: bool = False, scripts
     app = app or load_version()
     # before the data goes in, so text in the data can never be taken for a marker
     template = template.replace("{{version}}", app["version"]).replace("{{released}}", release_date(app["released"]))
+    for k, v in head_values(graph_map).items():   # the link-preview tags and the phone screen quote the data's own counts
+        template = template.replace("{{" + k + "}}", str(v))
     data = {k: v for k, v in graph_map.items() if k != "state"}
+    data["site"] = {"tourVideoUrl": app.get("tourVideoUrl", "")}
     if scripts:
         data["scripts"] = scripts
     has_live = LIVE_MARKER in template
@@ -421,6 +532,8 @@ def main(argv=None):
     ap.add_argument("--template", default="web/template.html")
     ap.add_argument("--out", default="dist/index.html")
     ap.add_argument("--scripts", default="scripts/scenarios", help="folder of scenario scripts to embed (missing is fine)")
+    ap.add_argument("--tested", default=None, help="the script test record (default: tested.json next to the scripts folder)")
+    ap.add_argument("--preview", default=PREVIEW_SRC, help="the link-preview image to copy next to the page (missing is fine)")
     ap.add_argument("--allow-unsorted", action="store_true",
                     help="build even if some nodes have no sub-service (shown under 'Unsorted')")
     ap.add_argument("--version-file", default=VERSION_FILE, help="the app version (default data/version.json)")
@@ -431,12 +544,15 @@ def main(argv=None):
         graph_map = json.load(f)
     try:
         live = load_live() if LIVE_MARKER in template else None
-        html = render(template, graph_map, a.allow_unsorted, load_scripts(a.scripts), load_version(a.version_file), live)
+        html = render(template, graph_map, a.allow_unsorted, load_scripts(a.scripts, a.tested), load_version(a.version_file), live)
     except BuildError as e:
         raise SystemExit(f"build_page: {e}")
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:
         f.write(html)
+    out_dir = os.path.dirname(os.path.abspath(a.out))
+    if a.preview and os.path.exists(a.preview) and os.path.abspath(a.preview) != os.path.join(out_dir, PREVIEW_NAME):
+        shutil.copyfile(a.preview, os.path.join(out_dir, PREVIEW_NAME))
     if live:   # the pop-up sign-in returns to this page, next to index.html
         with open(os.path.join(os.path.dirname(os.path.abspath(a.out)), AUTH_PAGE), "w", encoding="utf-8") as f:
             f.write(render_auth(live["bridge"]))

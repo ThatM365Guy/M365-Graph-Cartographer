@@ -575,7 +575,8 @@ class BuildPageTests(unittest.TestCase):
         self.assertIn('<p id="aboutVer">Version 9.8.7 · released 5 Jan 2027</p>', html)                    # popup
         self.assertIn("What’s new in v9.8.7</a></li>", html)
         self.assertRegex(html, r'class="foot">.*<span class=\\?"appver\\?">M365 Graph Cartographer v9\.8\.7</span>')   # footer
-        self.assertEqual(html.count("9.8.7"), 5)   # label, its tooltip, popup line, popup link, footer
+        self.assertIn('<a class="ver" href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">v9.8.7</a></header>', html)   # phone screen
+        self.assertEqual(html.count("9.8.7"), 6)   # label, its tooltip, popup line, popup link, footer, phone screen
         with open(os.path.join(ROOT, "web", "template.html"), encoding="utf-8") as f:
             tpl = f.read()
         self.assertNotRegex(tpl, r"v?\d+\.\d+\.\d+</")   # no version typed into the template
@@ -889,7 +890,8 @@ class ExtrasTests(unittest.TestCase):
         """CLAUDE.md rule 4: one self-contained page, so it works offline and as an artifact. Links people click are fine."""
         with open(os.path.join(ROOT, "web", "template.html"), encoding="utf-8") as f:
             tpl = f.read()
-        self.assertFalse(re.findall(r"<link[^>]+href=[\"']https?:", tpl), "stylesheet, preconnect or font link")
+        # rel="canonical" names the page's own address for link previews; nothing fetches it
+        self.assertFalse(re.findall(r"<link(?![^>]*rel=\"canonical\")[^>]+href=[\"']https?:", tpl), "stylesheet, preconnect or font link")
         self.assertFalse(re.findall(r"<(script|img|iframe)[^>]+src=[\"']https?:", tpl))
         self.assertFalse(re.findall(r"@import|url\(\s*[\"']?https?:", tpl))
         self.assertFalse(re.findall(r"\bfetch\(|XMLHttpRequest|new EventSource|new WebSocket", tpl))
