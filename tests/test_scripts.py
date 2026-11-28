@@ -108,7 +108,8 @@ class ScriptFiles(unittest.TestCase):
                 self.assertIn(n, head, f"{s['id']}: header lacks '{n}'")
             self.assertIn(LIVE + s["id"], head, f"{s['id']}: header lacks its live scenario link")
             self.assertTrue(text.startswith("#Requires -Version 7"), f"{s['id']}: needs '#Requires -Version 7.0' first")
-            self.assertRegex(head, r"Tested: (not yet|\d{4}-\d{2}-\d{2})", f"{s['id']}: 'Tested:' needs 'not yet' or a date")
+            # the status lives in scripts/tested.json; the build writes it into this line of the downloaded copy
+            self.assertRegex(head, r"(?m)^Tested: see scripts/tested\.json", f"{s['id']}: 'Tested:' should point to scripts/tested.json")
 
     def test_read_only_guard(self):
         problems = []
@@ -203,7 +204,8 @@ class Embedding(unittest.TestCase):
         self.assertEqual(set(sc), ids)
         for sid, v in sc.items():
             self.assertTrue(v["text"].startswith("#Requires"))
-            self.assertTrue(v["tested"] == "" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", v["tested"]), sid)
+            self.assertIn(v["status"], ("tested", "changed", "untested"), sid)
+            self.assertRegex(v["text"].split("#>", 1)[0], r"(?m)^Tested: (not yet\. |\d{4}-\d{2}-\d{2})", sid)
 
     def test_missing_folder_is_fine(self):
         self.assertEqual(build_page.load_scripts(os.path.join(ROOT, "no-such-folder")), {})

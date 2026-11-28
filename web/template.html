@@ -5,7 +5,20 @@
 <!-- Content Security Policy: filled in by scanner/build_page.py with hashes of the inline scripts and the style block (no 'unsafe-inline': the page has no style="" attributes). Connections only to Microsoft sign-in and Microsoft Graph, which only the live runner uses, after the person chooses to sign in. -->
 <meta http-equiv="Content-Security-Policy" content="{{csp}}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>M365 Graph Cartographer</title>
+<title>M365 Graph Cartographer: a free map of Microsoft Graph</title>
+<!-- Link previews. {{scenarios}} and {{services}} come from the data at build time. social-preview.png is the one file
+     served next to the page; the page never loads it (tools/build_preview.py makes it once per release). -->
+<meta name="description" content="Every Microsoft Graph API on one map, with {{scenarios}} security and Purview scenarios. Least-privileged permissions, licences, limits and read-only scripts. Free, no sign-up.">
+<link rel="canonical" href="https://thatm365guy.github.io/M365-Graph-Cartographer/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="M365 Graph Cartographer: a free map of Microsoft Graph">
+<meta property="og:description" content="Every Microsoft Graph API on one map, with {{scenarios}} security and Purview scenarios. Least-privileged permissions, licences, limits and read-only scripts. Free, no sign-up.">
+<meta property="og:url" content="https://thatm365guy.github.io/M365-Graph-Cartographer/">
+<meta property="og:image" content="https://thatm365guy.github.io/M365-Graph-Cartographer/social-preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The M365 Graph Cartographer map: Microsoft Graph at the centre, ringed by {{services}} services">
+<meta name="twitter:card" content="summary_large_image">
 <!-- the title mark as an inline SVG data URI (a favicon cannot read the page CSS, so the lines are #141210, #ece8e2 in dark mode). Phase 8's Content Security Policy must allow data: for images. -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cstyle%3E%40media (prefers-color-scheme:dark)%7B%5Bstroke=%22%23141210%22%5D%7Bstroke:%23ece8e2%7D%7D%3C/style%3E%3Cpath d=%22M27.78 18.49A13 13 0 0 1 4.22 18.49%22 fill=%22none%22 stroke=%22%23141210%22 stroke-width=%221.9%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M27.26 19.50L29.16 20.60%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M25.19 22.19L26.75 23.75%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M22.50 24.26L23.60 26.16%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M19.36 25.56L19.93 27.68%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M16.00 26.00L16.00 28.20%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M12.64 25.56L12.07 27.68%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M9.50 24.26L8.40 26.16%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M6.81 22.19L5.25 23.75%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M4.74 19.50L2.84 20.60%22 stroke=%22%23141210%22 stroke-width=%221.1%22/%3E%3Ccircle cx=%2216%22 cy=%2213%22 r=%229%22 fill=%22none%22 stroke=%22%23141210%22 stroke-width=%221.8%22/%3E%3Cellipse cx=%2216%22 cy=%2213%22 rx=%223.9%22 ry=%229%22 fill=%22none%22 stroke=%22%23141210%22 stroke-opacity=%22.45%22 stroke-width=%221.2%22/%3E%3Cpath d=%22M7 13h18%22 stroke=%22%23141210%22 stroke-opacity=%22.3%22 stroke-width=%221.1%22/%3E%3Cpath d=%22M12.2 8.4L20.4 13 13.6 17.6z%22 fill=%22none%22 stroke=%22%23141210%22 stroke-width=%221.3%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M16 13L22.10 24.48%22 stroke=%22%23141210%22 stroke-width=%221.5%22 stroke-linecap=%22round%22/%3E%3Ccircle cx=%2212.2%22 cy=%228.4%22 r=%222.1%22 fill=%22%233d86c6%22/%3E%3Ccircle cx=%2220.4%22 cy=%2213%22 r=%222.1%22 fill=%22%23b37a0f%22/%3E%3Ccircle cx=%2213.6%22 cy=%2217.6%22 r=%222.1%22 fill=%22%230f8a78%22/%3E%3Ccircle cx=%2222.10%22 cy=%2224.48%22 r=%222.1%22 fill=%22%23c13b2a%22/%3E%3C/svg%3E">
 <style>
@@ -17,9 +30,9 @@
    collaboration greens, security and compliance reds, AI purple). System fonts only: the page fetches nothing at runtime
    (the live runner's calls to Microsoft sign-in and Graph, after someone chooses to sign in, are the one exception).
    LAYOUT: one header row; the ring fills the left; notes on the right. Desktop only (1280 px and up). */
-:root{color-scheme:light;--bg:#e7e4df;--ink:#141210;--mute:#5b554e;--panel:#fff;--soft:#f3f1ed;--rule:#d3cec6;--brick:#c8371e;--line:rgba(20,18,16,.28);--spoke:rgba(20,18,16,.16);--guide:rgba(20,18,16,.22)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#171513;--ink:#ece8e2;--mute:#a49d94;--panel:#211e1b;--soft:#2a2622;--rule:#3b3631;--brick:#ec6a49;--line:rgba(236,232,226,.30);--spoke:rgba(236,232,226,.15);--guide:rgba(236,232,226,.22)}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#171513;--ink:#ece8e2;--mute:#a49d94;--panel:#211e1b;--soft:#2a2622;--rule:#3b3631;--brick:#ec6a49;--line:rgba(236,232,226,.30);--spoke:rgba(236,232,226,.15);--guide:rgba(236,232,226,.22)}
+:root{color-scheme:light;--bg:#e7e4df;--ink:#141210;--mute:#5b554e;--panel:#fff;--soft:#f3f1ed;--rule:#d3cec6;--brick:#c8371e;--line:rgba(20,18,16,.28);--spoke:rgba(20,18,16,.16);--guide:rgba(20,18,16,.22);--ok:#1d6b3a;--amber:#8a5300}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#171513;--ink:#ece8e2;--mute:#a49d94;--panel:#211e1b;--soft:#2a2622;--rule:#3b3631;--brick:#ec6a49;--line:rgba(236,232,226,.30);--spoke:rgba(236,232,226,.15);--guide:rgba(236,232,226,.22);--ok:#6fcf8f;--amber:#e8a948}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#171513;--ink:#ece8e2;--mute:#a49d94;--panel:#211e1b;--soft:#2a2622;--rule:#3b3631;--brick:#ec6a49;--line:rgba(236,232,226,.30);--spoke:rgba(236,232,226,.15);--guide:rgba(236,232,226,.22);--ok:#6fcf8f;--amber:#e8a948}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
@@ -28,10 +41,28 @@ code{font:13.5px/1.45 ui-monospace,"Cascadia Mono",Consolas,monospace;overflow-w
 a{color:inherit;text-underline-offset:3px}
 :focus-visible{outline:2px solid var(--brick);outline-offset:2px}
 
-/* desktop only */
-.narrow{display:none;padding:48px 24px;max-width:520px;margin:0 auto}
-.narrow h1{font-size:26px;line-height:1.15;margin:0 0 10px}
-@media (max-width:999px){.app{display:none!important}.narrow{display:block}body{overflow:auto}}
+/* desktop only: below 1,000 px the map, scenarios and live runner are never built, and this one screen shows instead */
+.mob{display:none;max-width:560px;margin:0 auto;padding:0 16px 24px;overflow-wrap:anywhere}
+.mob-top{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.mob-top .mark{width:24px;height:24px}
+.mob-top .name{font-size:16px;font-weight:700;line-height:1.2;margin-right:auto}
+.mob h1{font-size:25px;line-height:1.18;margin:20px 0 8px;text-wrap:balance}
+.mob h1 .opened{display:block;font-size:15px;font-weight:500;color:var(--mute);margin-bottom:4px}
+.mob .one{margin:0 0 14px;font-size:15.5px}
+.mob-still{position:relative;margin:6px 0 14px;background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:8px}
+.mob-still svg{display:block;width:100%;height:auto}
+.mob-still .it{cursor:default;pointer-events:none}
+.mob-tour{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);white-space:nowrap;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600;font-size:14.5px;border-radius:20px;padding:8px 16px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.mob-tour[hidden]{display:none}
+.mob-btns{display:flex;flex-direction:column;gap:8px;margin:4px 0}
+.mob-btns .pbtn{min-height:46px;font-size:15.5px;width:100%}
+.mob-btns .pbtn[hidden]{display:none}
+.mob-msg{min-height:1.5em;margin:4px 0;font-size:14px;font-weight:600}
+.mob-url{width:100%;height:40px;border:1px solid var(--rule);background:var(--panel);border-radius:8px;padding:0 10px;font-size:14px}
+.mob-url[hidden]{display:none}
+.mob-note{color:var(--mute);font-size:14px;margin:14px 0 0}
+.mob-foot{color:var(--mute);font-size:13px;margin:22px 0 0;padding-top:12px;border-top:1px solid var(--rule)}
+@media (max-width:999px){.app,.about-back{display:none!important}.mob{display:block}body{overflow-x:hidden;overflow-y:auto}}
 
 .app{height:100vh;display:flex;flex-direction:column}
 /* header: one row */
@@ -197,7 +228,7 @@ svg.dim .it.api:not(.hot) .bub,svg.dim .it.api:not(.hot) .lab,svg.dim .it.sub:no
 .b.miss{background:var(--brick);border-color:var(--brick);color:#fff}
 .b.gen{border-style:dashed;color:var(--mute)}
 .b.cur{border-color:var(--ink)}
-.b.legacy{border-color:var(--mute);color:var(--mute);text-decoration:line-through;text-decoration-thickness:1px}
+.b.legacy{border-color:var(--mute);color:var(--mute);border-style:dashed}
 .panel h2{font-size:25px;line-height:1.12;margin:6px 0 6px;text-wrap:balance}
 .panel h4{font-size:13px;font-weight:700;margin:20px 0 6px;padding-top:12px;border-top:1px solid var(--rule)}
 .panel h5{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:16px 0 4px;font-weight:700}
@@ -285,6 +316,23 @@ details.sm summary{cursor:pointer;min-height:30px;font-size:13.5px}
 .scbox .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .scbox .tag{font-size:12px;color:var(--mute)}
 .scbox p{margin:6px 0 0;color:var(--mute);font-size:12.5px}
+.scbox p.stl{color:var(--ink);font-size:13px}
+/* script test status: Tested (green), Changed since last test (amber), Not yet tested (muted) */
+.tst{display:inline-block;font-size:12px;font-weight:600;line-height:1.3;border-radius:10px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}
+.tst.tested{color:var(--ok)}
+.tst.changed{color:var(--amber)}
+.tst.untested{color:var(--mute);border-color:var(--rule);font-weight:500}
+.sclist .tst{font-size:11px;padding:0 6px;margin-left:6px;vertical-align:1px}
+/* a summarised (generated) entry: what is and isn't written up */
+.sumstrip{border-left:3px solid var(--mute);background:var(--soft);border-radius:0 8px 8px 0;padding:8px 12px;margin:8px 0 10px;font-size:13.5px}
+.sumstrip p{margin:0}
+.sumstrip a{display:inline-block;margin-top:4px;font-weight:600}
+.fix{margin:14px 0 0;font-size:13px}
+.fix a{color:var(--mute)}
+.fix a:hover{color:var(--ink)}
+.stepcard .fix{margin:8px 0 0}
+.about h3.ah{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:16px 0 0;font-weight:700}
+.about h3.ah+.alinks{margin-top:4px}
 .sdl{display:grid;grid-template-columns:84px 1fr;gap:3px 8px;margin:6px 0 0;font-size:13.5px}
 .sdl dt{color:var(--mute)}
 .sdl dd{margin:0;overflow-wrap:anywhere}
@@ -454,7 +502,20 @@ dl.gl dd{margin:0}
 </head>
 <body>
 <svg width="0" height="0" class="sprite" aria-hidden="true" focusable="false"><defs><marker id="df-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="df-head" d="M0 0L10 5L0 10z"/></marker><marker id="df-arrow-x" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="df-head-x" d="M0 0L10 5L0 10z"/></marker></defs><symbol id="mgc-mark" viewBox="0 0 32 32"><path d="M27.78 18.49A13 13 0 0 1 4.22 18.49" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M27.26 19.50L29.16 20.60" stroke="currentColor" stroke-width="1.1"/><path d="M25.19 22.19L26.75 23.75" stroke="currentColor" stroke-width="1.1"/><path d="M22.50 24.26L23.60 26.16" stroke="currentColor" stroke-width="1.1"/><path d="M19.36 25.56L19.93 27.68" stroke="currentColor" stroke-width="1.1"/><path d="M16.00 26.00L16.00 28.20" stroke="currentColor" stroke-width="1.1"/><path d="M12.64 25.56L12.07 27.68" stroke="currentColor" stroke-width="1.1"/><path d="M9.50 24.26L8.40 26.16" stroke="currentColor" stroke-width="1.1"/><path d="M6.81 22.19L5.25 23.75" stroke="currentColor" stroke-width="1.1"/><path d="M4.74 19.50L2.84 20.60" stroke="currentColor" stroke-width="1.1"/><circle cx="16" cy="13" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><ellipse cx="16" cy="13" rx="3.9" ry="9" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.2"/><path d="M7 13h18" stroke="currentColor" stroke-opacity=".3" stroke-width="1.1"/><path d="M12.2 8.4L20.4 13 13.6 17.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M16 13L22.10 24.48" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12.2" cy="8.4" r="2.1" fill="#3d86c6"/><circle cx="20.4" cy="13" r="2.1" fill="#b37a0f"/><circle cx="13.6" cy="17.6" r="2.1" fill="#0f8a78"/><circle cx="22.10" cy="24.48" r="2.1" fill="#c13b2a"/></symbol></svg>
-<div class="narrow" role="note"><h1>M365 Graph Cartographer</h1><p>It is designed for desktop screens. Open it on a screen at least 1,000 pixels wide to explore the map.</p></div>
+<!-- Below 1,000 px: one screen instead of the map. The map, scenarios and live runner are not built at that width. -->
+<div class="mob" id="mob">
+ <header class="mob-top"><svg class="mark" aria-hidden="true" focusable="false"><use href="#mgc-mark"/></svg><span class="name">M365 Graph Cartographer</span><a class="ver" href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">v{{version}}</a></header>
+ <main>
+  <h1 id="mobH">Microsoft Graph, mapped for real security and Purview jobs</h1>
+  <p class="one" id="mobLine">Every v1.0 API on one map. {{scenarios}} step-by-step scenarios with the call, the least-privileged permission, the licence and the catch.</p>
+  <div class="mob-still"><svg id="mobRing" viewBox="-232 -232 464 464" role="img" aria-label="The start of the map: Microsoft Graph at the centre, ringed by {{services}} services, each bubble sized by its number of APIs"></svg><a class="mob-tour" id="mobTour" target="_blank" rel="noopener noreferrer" hidden>Watch the 90-second tour</a></div>
+  <div class="mob-btns"><button class="pbtn solid" id="mobCopy" type="button">Copy link to open on a computer</button><button class="pbtn" id="mobShare" type="button" hidden>Share…</button></div>
+  <p class="mob-msg" id="mobMsg" role="status" aria-live="polite"></p>
+  <input class="mob-url" id="mobUrl" type="text" readonly hidden aria-label="The address of this page, to copy">
+  <p class="mob-note">M365 Graph Cartographer is built for a computer: the map needs a screen at least 1,000 pixels wide.</p>
+ </main>
+ <footer class="mob-foot">Free and community-built · no sign-up · no tracking</footer>
+</div>
 <div class="app">
 <header class="top">
  <div class="brand"><svg class="mark" aria-hidden="true" focusable="false"><use href="#mgc-mark"/></svg><span class="name">M365 Graph Cartographer</span><a class="ver" id="ver" href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" title="What’s new in v{{version}}">v{{version}}</a><button class="info" id="aboutBtn" type="button" aria-label="About M365 Graph Cartographer" title="About" aria-haspopup="dialog" aria-controls="about" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="4.2" r="1.25" fill="currentColor"/><path d="M8 7.2v5.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button></div>
@@ -481,15 +542,21 @@ dl.gl dd{margin:0}
   <div class="ahead"><svg class="mark" aria-hidden="true" focusable="false"><use href="#mgc-mark"/></svg><div><h2 id="aboutTitle">M365 Graph Cartographer</h2><p id="aboutVer">Version {{version}} · released {{released}}</p></div></div>
   <p id="aboutWhat">An interactive map of Microsoft Graph: what each API does, the permissions it needs and where it falls short.</p>
   <div class="who"><span class="mono" aria-hidden="true">MT</span><div><b>Created by Matt Thomson</b><span>Data Security Architect with 20+ years’ experience in data security and governance</span></div></div>
+  <h3 class="ah">Help improve it</h3>
+  <ul class="alinks">
+   <li><a href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/issues/new?template=report-problem.yml" target="_blank" rel="noopener noreferrer">Report something wrong</a></li>
+   <li><a href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/issues/new?template=suggest-scenario.yml" target="_blank" rel="noopener noreferrer">Suggest a scenario</a></li>
+   <li><a href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/discussions" target="_blank" rel="noopener noreferrer">Ask a question or share an idea</a></li>
+  </ul>
+  <h3 class="ah">More</h3>
   <ul class="alinks">
    <li><a href="https://www.linkedin.com/in/thatm365guy" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
    <li><a href="https://github.com/ThatM365Guy/M365-Graph-Cartographer" target="_blank" rel="noopener noreferrer">GitHub</a></li>
-   <li><a href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/issues" target="_blank" rel="noopener noreferrer">Report a problem or suggest a scenario</a></li>
    <li><a href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">What’s new in v{{version}}</a></li>
    <li><a href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/blob/main/docs/live-runner.md" target="_blank" rel="noopener noreferrer">How the live runner works</a></li>
   </ul>
   <p class="afoot" id="aboutScan"></p>
-  <p class="afoot">An independent community project, not affiliated with or endorsed by Microsoft.</p>
+  <p class="afoot">Free and community-built. An independent community project, not affiliated with or endorsed by Microsoft.</p>
  </div>
 </div>
 <!-- The live runner explainer (Preview): shown before sign-in and behind "How this works" on the Run page. -->
@@ -597,11 +664,101 @@ new MutationObserver(ms => {
 
 /*__LIVE_CODE__*/
 
-if (!D) {
-  $('#panel').innerHTML = '<p class="empty">No data embedded. Build the page with scanner/build_page.py.</p>';
-} else {
-  init();
+/* ---- issue links (tests/test_launch.py runs this block under Node) ----
+   "Something wrong here?" and "Suggest notes" open the report-problem issue form with its title and item filled in.
+   Only static identifiers from the map's own data go in (an API's name and path, a scenario step): never live-runner
+   results, inputs or anything from a tenant. GitHub prefills an issue form's text fields from query parameters named
+   after the field id; the "What's wrong?" dropdown is left for the person to choose. */
+const REPO_URL = 'https://github.com/ThatM365Guy/M365-Graph-Cartographer';
+const firstPath = p => String(p || '').split('·')[0].trim();
+const apiItem = (label, path) => String(label) + (firstPath(path) ? ' · ' + firstPath(path) : '');
+const stepItem = (scenario, num, label, call) => `${scenario} · Step ${num}: ${apiItem(label, call)}`;
+function issueLink(item){
+  const t = Array.from(String(item)).slice(0, 240).join('');
+  return `${REPO_URL}/issues/new?template=report-problem.yml&title=${encodeURIComponent(t)}&item=${encodeURIComponent(t)}`;
 }
+/* ---- end issue links ---- */
+
+/* ================= phone screen =================
+   Below 1,000 px the map, the scenarios and the live runner are never built: the page shows one screen with a still
+   of the start ring, a copy-link button and, where the browser has a share sheet, Share. A link to an API or a
+   scenario keeps its route, and the heading names what was opened. The map is built if the window grows past 1,000 px. */
+const NARROW = matchMedia('(max-width: 999px)');
+const MOB = {h: $('#mobH').innerHTML, line: $('#mobLine').textContent};
+function mobTarget(){
+  if (!D) return null;
+  let h;
+  try { h = decodeURIComponent((location.hash || '').replace(/^#/, '')); } catch (e) { return null; }
+  const scen = id => (D.scenarios || []).find(s => s.id === id);
+  if (h.startsWith('scenario-') && scen(h.slice(9))) return scen(h.slice(9)).label;
+  if (h.startsWith('run/') && scen(h.slice(4))) return scen(h.slice(4)).label;
+  const n = h && D.nodes.find(x => x.id === h);
+  return n ? n.label : null;
+}
+function mobText(){
+  const name = mobTarget(), h = $('#mobH'), line = $('#mobLine');
+  if (name) {
+    h.textContent = ''; const s = document.createElement('span'); s.className = 'opened'; s.textContent = 'You opened a link to';
+    h.append(s, document.createTextNode(name));
+    line.textContent = 'Open this link on a computer to see it on the map.';
+  } else { h.innerHTML = MOB.h; line.textContent = MOB.line; }
+}
+function mobRing(){
+  const svg = $('#mobRing'); if (!D || svg.childElementCount) return;
+  const R0 = 44, R1 = 175, ICON_MIN = 23, icons = D.icons || {};
+  const svcR = n => 7.5*Math.sqrt(Math.min(Math.max(n, 1), 14)) + 4;   // as on the map (SVC_CAP = 14)
+  const shown = x => !(x.tier === 'generated' && x.scan && x.scan.status === 'beta only');   // the map's default filters
+  const p = (a, r) => [r*Math.cos(a*Math.PI/180), r*Math.sin(a*Math.PI/180)];
+  const f = x => x.toFixed(1);
+  let h = `<circle class="guide" r="${R1}"/>`, b = '';
+  D.workloads.forEach((w, i, all) => {
+    const a = -90 + i*360/all.length, cnt = D.nodes.filter(x => x.workload === w.id && shown(x)).length, s = svcR(cnt);
+    const subs = (w.subservices || []).filter(sb => w.planned || D.nodes.some(x => x.workload === w.id && x.subservice === sb.id && shown(x))).length;
+    const [x, y] = p(a, R1), [x1, y1] = p(a, R0 + 1), [x2, y2] = p(a, R1 - s - 1);
+    h += `<line class="spk" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}"/>`;
+    let g = `<circle class="bub" r="${f(s)}" fill="${w.colour}"/>`;
+    for (let j = 0; j < subs; j++) { const [sx, sy] = p(a + 180 + (j - (subs - 1)/2)*24, s + 6); g += `<circle cx="${f(sx)}" cy="${f(sy)}" r="2.4" fill="${w.colour}" stroke="none"/>`; }
+    const ico = s >= ICON_MIN && icons[w.id];
+    if (ico) g += `<g class="ico" transform="translate(0 ${(-0.214*s).toFixed(2)}) scale(${(0.62*s/24).toFixed(4)}) translate(-12 -12)">${ico}</g><text class="cnt" text-anchor="middle" y="${(0.524*s).toFixed(2)}" data-fs="${(0.333*s).toFixed(2)}">${cnt}</text>`;
+    else g += `<text class="cnt" text-anchor="middle" y="4.6">${cnt}</text>`;
+    b += `<g class="it svc" transform="translate(${f(x)} ${f(y)})">${g}</g>`;
+  });
+  const hi = D.hub && icons[D.hub.id];
+  b += `<g class="it hub"><circle class="bub" r="${R0}"/>${hi ? `<g class="ico" transform="translate(0 ${(-0.263*R0).toFixed(2)}) scale(${(0.526*R0/24).toFixed(4)}) translate(-12 -12)">${hi}</g>` : ''}<text class="in" text-anchor="middle" y="${hi ? (0.298*R0).toFixed(2) : 0}"><tspan x="0">Microsoft</tspan><tspan x="0" dy="1.2em">Graph</tspan></text></g>`;
+  svg.innerHTML = h + b;
+  svg.querySelectorAll('[data-fs]').forEach(t => { t.style.fontSize = t.dataset.fs + 'px'; });
+}
+function mobSetup(){
+  const tour = D && D.site && D.site.tourVideoUrl;
+  if (tour && /^https:\/\/[^\s"'<>]+$/.test(tour)) { $('#mobTour').href = tour; $('#mobTour').hidden = false; }
+  const msg = $('#mobMsg'), box = $('#mobUrl'), share = $('#mobShare');
+  $('#mobCopy').addEventListener('click', async () => {
+    const url = location.href;
+    try {
+      if (!navigator.clipboard || !window.isSecureContext) throw new Error('no clipboard');
+      await navigator.clipboard.writeText(url);
+      msg.textContent = 'Link copied'; box.hidden = true;
+    } catch (e) {   // the clipboard is blocked: show the address, selected, to copy by hand
+      msg.textContent = 'Copy the address below.'; box.value = url; box.hidden = false; box.focus(); box.select();
+    }
+  });
+  if (typeof navigator.share === 'function') {
+    share.hidden = false;
+    share.addEventListener('click', () => { navigator.share({title: document.title, url: location.href}).catch(() => {}); });
+  }
+}
+let started = false;
+function boot(){
+  if (NARROW.matches) { mobRing(); mobText(); return; }
+  if (started) return;
+  started = true;
+  if (!D) $('#panel').innerHTML = '<p class="empty">No data embedded. Build the page with scanner/build_page.py.</p>';
+  else init();
+}
+mobSetup();
+NARROW.addEventListener('change', boot);
+window.addEventListener('hashchange', () => { if (NARROW.matches) mobText(); });
+boot();
 
 function init(){
   const svg = $('#map'), vp = $('#vp'), tip = $('#tip'), panel = $('#panel'), box = $('#mapbox');
@@ -1244,7 +1401,7 @@ function init(){
     if (L && [...L.m.keys()].some(k => k.startsWith('mor:'))) h += ks('<circle cx="13" cy="8" r="6.5" class="kc-more"/><text x="13" y="12.2" text-anchor="middle" class="kc-more-t">+</text>', 'More in the list');
     if (F.gaps && nodes.some(n => n.kind === 'gap' && visNode(n))) h += ks('<rect x="8" y="3" width="10" height="10" transform="rotate(45 13 8)" fill="var(--mute)"/>', 'Outside Graph');
     if (F.status) h += ks('<circle cx="13" cy="8" r="4" fill="var(--mute)"/><circle cx="13" cy="8" r="7" class="kc-beta"/>', 'Beta only') +
-      ks('<circle cx="13" cy="8" r="4" fill="var(--mute)"/><circle cx="13" cy="8" r="7" class="kc-legacy"/>', 'Legacy API');
+      ks('<circle cx="13" cy="8" r="4" fill="var(--mute)"/><circle cx="13" cy="8" r="7" class="kc-legacy"/>', 'Has a legacy path');
     if (F.changed) h += ks('<circle cx="13" cy="8" r="5" fill="var(--mute)"/><circle cx="18" cy="4" r="3.5" fill="var(--brick)"/>', changed.size ? 'Changed this week' : 'Changed this week (none)');
     $('#key').innerHTML = h;
   }
@@ -1372,8 +1529,13 @@ function init(){
     const s = n.scan.status;
     return `<span class="b ${s === 'v1.0' ? 'v1' : s === 'beta only' ? 'beta' : 'miss'}">${s === 'not found' ? 'Not found in $metadata' : s}</span>`;
   };
-  const tierBadge = n => n.kind === 'gap' ? '' : isGen(n) ? '<span class="b gen" title="Built from the schema. Not reviewed by a person.">Generated</span>' : '<span class="b cur" title="Hand-written notes, checked against Microsoft Learn">Curated</span>';
-  const badges = n => `<div class="badges">${tierBadge(n)}${statusBadge(n)}${n.kind === 'operation' ? '<span class="b">Action</span>' : ''}${n.legacy && n.legacy.length ? '<span class="b legacy" title="This resource has a legacy API you should not build on">Legacy API</span>' : ''}${changed.has(n.id) ? '<span class="b beta">Changed this week</span>' : ''}</div>`;
+  // Visible names for the two tiers: curated entries are "Explained in depth", generated ones "Summarised".
+  const tierBadge = n => n.kind === 'gap' ? '' : isGen(n) ? '<span class="b gen" title="Summarised from the Graph schema. No hand-written notes yet.">Summarised</span>' : '<span class="b cur" title="Hand-written notes, checked against Microsoft Learn">Explained in depth</span>';
+  // legacy[] lists an older path for the same resource that you shouldn't build on (for Sensitivity label, the
+  // deprecated beta informationProtection path), not this entry's own path. The badge says which.
+  const legacyWord = n => n.legacy.every(l => /^\/beta\//.test(l.path)) ? 'Legacy path in beta' : 'Has a legacy path';
+  const badges = n => `<div class="badges">${tierBadge(n)}${statusBadge(n)}${n.kind === 'operation' ? '<span class="b">Action</span>' : ''}${n.legacy && n.legacy.length ? `<span class="b legacy" title="An older path for this resource that you should not build on: see Limitations">${legacyWord(n)}</span>` : ''}${changed.has(n.id) ? '<span class="b beta">Changed this week</span>' : ''}</div>`;
+  const fixLink = item => `<p class="fix"><a href="${esc(issueLink(item))}" target="_blank" rel="noopener noreferrer">Something wrong here? ↗</a></p>`;
   const where = n => `${WL[n.workload].label} › ${(subOf(n.id) || {}).label || 'Unsorted'}`;
 
   function renderPanel(){
@@ -1391,7 +1553,7 @@ function init(){
       <ul class="links svlist">${svcList().map(w => `<li><button class="lk" data-svc="${w.id}" data-c="${w.colour}"><i></i><span><b>${esc(w.label)}</b><span class="sv">${subsOf(w.id).map(s => esc(s.label)).join(' · ')}</span></span><small>${apisOf(w.id).length ? pl(apisOf(w.id).length, 'API') : 'not mapped yet'}</small></button></li>`).join('')}</ul>
       <div class="cards"><button class="card" data-act="search"><b>Search for a resource</b><span>By name, path, permission or limitation.</span></button><button class="card" data-act="scen"><b>Walk through a scenario</b><span>${SCEN.length} step-by-step routes for reviews and investigations.</span></button></div>
       <details class="sm"><summary>Recent changes</summary>${changesFor(null)}</details>
-      <p class="foot">${nodes.length} APIs (${nodes.filter(isGen).length} generated) · ${D.workloads.length} services · ${relCount} links${cov ? ` · ${nf(cov.onMap)} of ${nf(cov.v1Types)} v1.0 types mapped` : ''}. <span class="appver">M365 Graph Cartographer v{{version}}</span>, curated notes v${esc(D.meta.curatedVersion)}, ${fmtDate(D.meta.curatedOn)}. ${scanInfo ? `Schema scanned ${fmtDate(scanInfo.at)}: ${nf(scanInfo.v1EntityTypes)} entity types in v1.0, ${nf(scanInfo.betaEntityTypes)} in beta${scanInfo.permissionsChecked ? `. Permission names checked against Graph's ${nf(scanInfo.permissionCount)} permissions${scanInfo.permissionsCheckedAt ? ` (list fetched ${fmtDate(scanInfo.permissionsCheckedAt)})` : ''}` : ''}.` : 'The schema scan has not run yet.'}${scanInfo && scanInfo.permissionsCatalogue ? ` Generated permissions from ${catPin()}.` : ''}</p>`;
+      <p class="foot">${nf(nodes.length)} APIs · ${D.workloads.length} services · ${cov ? (cov.onMap >= cov.v1Types ? 'every v1.0 type mapped' : `${nf(cov.onMap)} of ${nf(cov.v1Types)} v1.0 types mapped`) + ' · ' : ''}${nf(nodes.filter(n => !isGen(n)).length)} explained in depth, the rest summarised from the Graph schema. ${nf(relCount)} links. <span class="appver">M365 Graph Cartographer v{{version}}</span>, hand-written notes v${esc(D.meta.curatedVersion)}, ${fmtDate(D.meta.curatedOn)}. ${scanInfo ? `Schema scanned ${fmtDate(scanInfo.at)}: ${nf(scanInfo.v1EntityTypes)} entity types in v1.0, ${nf(scanInfo.betaEntityTypes)} in beta${scanInfo.permissionsChecked ? `. Permission names checked against Graph's ${nf(scanInfo.permissionCount)} permissions${scanInfo.permissionsCheckedAt ? ` (list fetched ${fmtDate(scanInfo.permissionsCheckedAt)})` : ''}` : ''}.` : 'The schema scan has not run yet.'}${scanInfo && scanInfo.permissionsCatalogue ? ` Summarised permissions from ${catPin()}.` : ''}</p>`;
   }
   function renderSvc(w){
     const none = !apisOf(w.id).length;
@@ -1479,7 +1641,8 @@ function init(){
       : `<p>The permission catalogue has no read entry for this path. Check the Microsoft Learn page.</p>`;
     const opsList = [...(o.actions || []).map(a => a + ' (action)'), ...(o.functions || []).map(f => f + ' (function)')];
     panel.innerHTML = `${wlName(WL[n.workload], (subOf(n.id) || {}).label || 'Unsorted')}<h2>${esc(n.label)}${nV ? ` <small class="nv">(${pl(nV, 'variant')})</small>` : ''}</h2>${badges(n)}
-      <p class="lead">Generated from the ${n.scan && n.scan.status === 'beta only' ? 'beta' : 'v1.0'} schema. Nobody has written or checked notes for this entry yet, so there is no summary, licensing or limits here.${n.scan && n.scan.status === 'beta only' ? ' Beta APIs can change without notice and are not supported in production.' : ''}</p>
+      <div class="sumstrip"><p>Summarised from the Graph schema. The path, permissions and schema are generated and checked. Limits, licensing and gotchas aren't written up yet, so check Microsoft Learn before you rely on it.</p><a href="${esc(issueLink(apiItem(n.label, pathText(n))))}" target="_blank" rel="noopener noreferrer">Suggest notes for this API ↗</a></div>
+      ${n.scan && n.scan.status === 'beta only' ? '<p class="lead">From the beta schema. Beta APIs can change without notice and are not supported in production.</p>' : ''}
       ${n.path ? `<div class="ep"><code>${esc(pathText(n))}</code><button class="copy" data-copy="${esc(n.path)}">Copy</button></div>${n.pathMethod === 'POST' ? '<p class="foot">This path runs through a bound action, so it is called with POST and changes or starts something. It is not a read.</p>' : ''}${geLink(n)}` : '<p>No path from a top-level root reaches this type.</p>'}
       ${det('Permissions', perms, true, 'generated, not checked')}
       ${det('Variants', variantsBlock(n), nV > 0 && nV <= 12, nV ? `${nV} folded into this entry` : '')}
@@ -1488,7 +1651,8 @@ function init(){
       ${det('Actions and functions', opsList.length ? `<p class="props">${opsList.map(esc).join('<br>')}</p>` : '', false, opsList.length ? String(opsList.length) : '')}
       ${det('Schema', schemaBlock(n), false)}
       ${n.docs ? docsLink(n.docs) : '<p class="foot">No Microsoft Learn resource page was found for this type.</p>'}
-      <p class="foot"><button class="copy" data-copy="#${esc(n.id)}" data-link>Copy link to this API</button></p>`;
+      <p class="foot"><button class="copy" data-copy="#${esc(n.id)}" data-link>Copy link to this API</button></p>
+      ${fixLink(apiItem(n.label, pathText(n)))}`;
   }
   // Graph Explorer: the entry's first GET request, opened ready to run (read-only; POST-only entries get no link).
   // Placeholders such as {id | userPrincipalName} become {id}; the version comes from a /beta prefix or the scan status.
@@ -1533,12 +1697,13 @@ function init(){
       ${det('Variants', variantsBlock(n), false, n.variants && n.variants.length ? `${n.variants.length} from the schema, folded into this entry` : '')}
       ${det('Schema', n.entityType || n.action ? schemaBlock(n) + (changesFor(n.id) ? `<h5>Recent changes</h5>${changesFor(n.id)}` : '') : '', false)}
       ${docsLink(n.docs)}
-      <p class="foot"><button class="copy" data-copy="#${esc(n.id)}" data-link>Copy link to this API</button></p>`;
+      <p class="foot"><button class="copy" data-copy="#${esc(n.id)}" data-link>Copy link to this API</button></p>
+      ${fixLink(apiItem(n.label, n.path))}`;
   }
   function scenarioList(){
     return SCEN_GROUPS.map(grp => {
       const xs = SCEN.filter(x => x.group === grp);
-      return xs.length ? `<h5>${grp}</h5><ul class="sclist">${xs.map(x => `<li><button data-scen="${esc(x.id)}">${esc(x.label)}<small>${esc(x.summary)}</small></button></li>`).join('')}</ul>` : '';
+      return xs.length ? `<h5>${grp}</h5><ul class="sclist">${xs.map(x => `<li><button data-scen="${esc(x.id)}">${esc(x.label)}${testTag(SCRIPTS[x.id])}<small>${esc(x.summary)}</small></button></li>`).join('')}</ul>` : '';
     }).join('');
   }
   // A dropdown of every scenario, grouped; choosing one starts it, the same as clicking it in the list.
@@ -1570,10 +1735,16 @@ function init(){
     }
     return `<div class="code">${seg}${body}</div>`;
   }
+  // A script's test status, from scripts/tested.json and the script's hash at build time (scanner/build_page.py).
+  const testBadge = sc => sc.status === 'tested' ? `<span class="tst tested">✓ Tested ${esc(sc.testedText)}</span>`
+    : sc.status === 'changed' ? '<span class="tst changed">Changed since last test</span>' : '<span class="tst untested">Not yet tested in a tenant</span>';
+  const testTag = sc => !sc ? '' : sc.status === 'tested' ? '<span class="tst tested">✓ Tested</span>'
+    : sc.status === 'changed' ? '<span class="tst changed">Changed since last test</span>' : '<span class="tst untested">Not yet tested</span>';
   function scriptBox(s){
     const sc = SCRIPTS[s.id];
     if (!sc) return '';
-    return `<div class="scbox"><div class="row"><button class="pbtn" data-dl="${esc(s.id)}">Download script</button><span class="tag">${esc(s.id)}.ps1 · read-only · ${sc.tested ? 'tested ' + esc(sc.tested) : 'not yet tested in a tenant'}</span></div>
+    return `<div class="scbox"><div class="row"><button class="pbtn" data-dl="${esc(s.id)}">Download script</button>${testBadge(sc)}<span class="tag">${esc(s.id)}.ps1 · read-only</span></div>
+      <p class="stl">${esc(sc.line)}</p>
       <p>An example to read before you run it, provided as-is. It uses Microsoft Graph PowerShell, asks only for read permissions and writes CSV files on your computer.</p></div>`;
   }
   function downloadScript(id){
@@ -1584,11 +1755,12 @@ function init(){
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const permText = (st, n) => st.permission || (n.permissions ? `Delegated: ${n.permissions.delegated} · Application: ${n.permissions.application}` : '');
-  function stepDetail(st){
+  function stepDetail(st, s, num){
     const n = N[st.node], call = st.call || n.path, perm = permText(st, n), lic = st.licence || n.licence, gotcha = st.note || (n.limits && n.limits[0]);
     return `<h3>${esc(n.label)}</h3><p class="where">${esc(where(n))}</p><p>${esc(st.do)}</p>
       ${codeBlock(st, n, call)}<dl class="sdl">${perm ? `<dt>Permission</dt><dd>${permHtml(perm)}</dd>` : ''}${lic ? `<dt>Licence</dt><dd>${esc(lic)}</dd>` : ''}${gotcha ? `<dt>Gotcha</dt><dd>${esc(gotcha)}</dd>` : ''}</dl>
-      <p><button class="back" data-go="${esc(n.id)}">Open ${esc(n.label)} in Explore →</button></p>`;
+      <p><button class="back" data-go="${esc(n.id)}">Open ${esc(n.label)} in Explore →</button></p>
+      ${fixLink(stepItem(s.label, num, n.label, call))}`;
   }
   function renderScenario(s){
     const g = scenGroups(s), i = S.step, cur = g[i];
@@ -1600,7 +1772,7 @@ function init(){
       ${LIVE.enabled(s.id) ? `<div class="runentry"><div class="row"><b>Run it in your tenant</b><span class="pv">Preview</span></div><p>Runs the read-only steps against your own tenant, or with sample data, on a page of its own. It changes nothing.</p><button class="pbtn solid" data-run="${esc(s.id)}">Run this scenario</button></div>` : ''}
       ${scriptBox(s)}
       <div class="scnav"><span class="of">Step ${i + 1} of ${g.length}</span><button class="pbtn" data-stepnav="-1"${i ? '' : ' disabled'}>Back</button><button class="pbtn solid" data-stepnav="1"${i < g.length - 1 ? '' : ' disabled'}>Next</button></div>
-      <div class="stepcard">${cur.map((st, j) => `<div${j ? ' class="alt"' : ''}>${j ? '<p class="where"><b>or</b></p>' : ''}${stepDetail(st)}</div>`).join('')}</div>
+      <div class="stepcard">${cur.map((st, j) => `<div${j ? ' class="alt"' : ''}>${j ? '<p class="where"><b>or</b></p>' : ''}${stepDetail(st, s, i + 1)}</div>`).join('')}</div>
       <h5>All steps</h5>
       <ol class="steps">${g.map((x, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}"><button data-goto="${k}"><span class="num">${k + 1}</span><span>${x.map(st => esc(N[st.node].label)).join(' <small class="inl">or</small> ')}<small>${esc(where(N[x[0].node]))}</small></span></button></li>`).join('')}</ol>
       ${(s.seeAlso || []).filter(id => SC[id]).length ? `<h5>See also</h5><ul class="sclist">${s.seeAlso.filter(id => SC[id]).map(id => `<li><button data-scen="${esc(id)}">${esc(SC[id].label)}<small>${esc(s.seeAlsoNote && s.seeAlsoNote[id] || SC[id].summary)}</small></button></li>`).join('')}</ul>` : ''}
@@ -1623,7 +1795,7 @@ function init(){
     if (!S.run) return;
     S.run = null; runPage.hidden = true; mainEl.hidden = false;
   }
-  // Solid: curated types; pale: generated (mapped, not curated); outlined: beta only.
+  // Solid: explained in depth (curated); pale: summarised (generated, on the map but not curated); outlined: beta only.
   function bar(label, on, cur, beta, max, colour, attr){
     const w1 = max ? cur/max*100 : 0, wg = max ? (on - cur)/max*100 : 0, w2 = max ? beta/max*100 : 0;
     const v = on ? `${on}${cur < on ? ` (${cur})` : ''}${beta ? ` +${beta}` : ''}` : 'not mapped';
@@ -1647,13 +1819,12 @@ function init(){
     }
     const curOf = r => r.curated ?? r.onMap;
     const row = r => `<tr><td>${esc(r.area)}</td><td>${nf(r.onMap)} / ${nf(r.v1)}</td><td>${nf(curOf(r))}</td><td>${nf(r.betaOnly)}</td></tr>`;
-    const head = '<tr><th scope="col">Area</th><th scope="col">Mapped / v1.0</th><th scope="col">Curated</th><th scope="col">Beta only</th></tr>';
+    const head = '<tr><th scope="col">Area</th><th scope="col">On the map / v1.0</th><th scope="col">Explained in depth</th><th scope="col">Beta only</th></tr>';
     const pct = x => (x/cov.v1Types*100).toFixed(0) + '%';
     panel.innerHTML = `<h2>Coverage</h2>
-      <p class="lead">Mapped means a type is on the map; curated means it also has hand-written notes checked against Microsoft Learn.</p>
-      <div class="cards"><div class="card"><b>${nf(cov.onMap)} of ${nf(cov.v1Types)}</b><span>v1.0 types mapped (${pct(cov.onMap)})</span></div><div class="card"><b>${nf(curOf(cov))} of ${nf(cov.v1Types)}</b><span>v1.0 types curated (${pct(curOf(cov))})</span></div></div>
-      <p>A further ${nf(cov.betaOnlyTypes)} types are beta only${cov.betaOnMap != null ? `, and ${nf(cov.betaOnMap)} of them are mapped too. Turn on Filter › Beta-only APIs to see them on the ring` : ''}.</p>
-      <h4>By service</h4><p>Types each service puts on the map. The solid part is curated, the pale part generated and the outlined part beta only. Figures read mapped (curated) +beta.</p>
+      <div class="cards"><div class="card"><b>On the map: ${nf(cov.onMap)} of ${nf(cov.v1Types)}</b><span>${cov.onMap >= cov.v1Types ? 'Every v1.0 type' : `${pct(cov.onMap)} of v1.0 types`}, from the Graph schema. Each one shows its path, permissions and schema.</span></div><div class="card"><b>Explained in depth: ${nf(curOf(cov))}</b><span>Hand-written notes on limits, licensing and gotchas, checked against Microsoft Learn. Growing each release.</span></div></div>
+      <p>A further ${nf(cov.betaOnlyTypes)} types are beta only${cov.betaOnMap != null ? `, ${cov.betaOnMap >= cov.betaOnlyTypes ? 'and all of them are on the map too' : `and ${nf(cov.betaOnMap)} of them are on the map`}. Turn on Filter › Beta-only APIs to see them on the ring` : ''}.</p>
+      <h4>By service</h4><p>Types each service puts on the map. The solid part is explained in depth, the pale part summarised and the outlined part beta only. Figures read on the map (explained in depth) +beta.</p>
       <ul class="bars">${svcRows.filter(r => WL[r.workload]).map(r => bar(WL[r.workload].label, r.onMap, curOf(r), r.betaOnly, max, WL[r.workload].colour, `data-svc="${r.workload}"`)).join('')}</ul>
       ${pv}
       <h4>By Graph area</h4><p>Each type belongs to the top-level root (such as <code>/security</code>) that reaches it first through containment.</p>
@@ -1708,7 +1879,7 @@ function init(){
       ${cb('status', F.status, 'API status', 'beta only, legacy')}
       ${cb('gaps', F.gaps, 'Outside Graph', 'diamonds')}
       ${cb('changed', F.changed, 'Changed this week', changed.size ? String(changed.size) : 'none')}
-      ${cb('betaGen', F.betaGen, 'Beta-only APIs (generated)', String(nodes.filter(betaGen).length))}
+      ${cb('betaGen', F.betaGen, 'Beta-only APIs (summarised)', String(nodes.filter(betaGen).length))}
       <h5>Reviewers</h5>
       ${cb('disc', F.disc, 'Links found by the scanner', String(edges.filter(e => e.kind === 'discovered').length))}`;
     const n = F.hidden.size + (F.allLinks ? 1 : 0) + (F.status ? 0 : 1) + (F.disc ? 1 : 0) + (F.changed ? 1 : 0) + (F.gaps ? 0 : 1) + (F.betaGen ? 1 : 0);
@@ -1841,7 +2012,7 @@ function init(){
     if (it.type === 'mor') { const h = ringApis(t.w, t.s).hidden; return `${wlName(WL[t.w], (SUBS[t.w].find(x => x.id === t.s) || {}).label)}<h3>${pl(h.length, 'more API')}</h3><p>${h.slice(0, 8).map(n => esc(n.label)).join(' · ')}${h.length > 8 ? ' …' : ''}</p><p class="more">Click to list them all</p>`; }
     const n = N[t.id], p = n.permissions || {};
     return `${wlName(WL[n.workload], (subOf(n.id) || {}).label)}<h3>${esc(n.label)}</h3>${badges(n)}${n.path ? `<p><code>${esc(pathText(n))}</code></p>` : ''}` +
-      (isGen(n) ? (n.permissions ? `<p><b>Delegated:</b> ${esc(p.delegated) || '–'}<br><b>Application:</b> ${esc(p.application) || '–'}<br><small>Generated, not checked</small></p>` : '<p>Generated from the schema. No notes yet.</p>') + ((n.variants || []).length ? `<p>${pl(n.variants.length, 'variant')} folded in</p>` : '') :
+      (isGen(n) ? (n.permissions ? `<p><b>Delegated:</b> ${esc(p.delegated) || '–'}<br><b>Application:</b> ${esc(p.application) || '–'}<br><small>Generated, not checked</small></p>` : '<p>Summarised from the Graph schema. No notes yet.</p>') + ((n.variants || []).length ? `<p>${pl(n.variants.length, 'variant')} folded in</p>` : '') :
       p.delegated ? `<p><b>Delegated:</b> ${esc(p.delegated)}<br><b>Application:</b> ${esc(p.application)}</p>` : `<p>${esc(n.summary)}</p>`) +
       (n.limits && n.limits[0] ? `<p><b>Watch for:</b> ${esc(n.limits[0])}</p>` : '') +
       (t.nums ? `<p class="more">Step ${t.nums.join(' and ')} · click to go to the step</p>` : '<p class="more">Click for full notes</p>');

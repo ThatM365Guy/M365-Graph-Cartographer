@@ -2,6 +2,24 @@
 
 What changed in each release of M365 Graph Cartographer. Versions follow [semantic versioning](https://semver.org/); the number lives in `data/version.json`.
 
+## 1.1.0 (28 November 2026)
+
+Ready to share: link previews, a phone screen, honest script status, plainer wording and a way to report problems. Links and addresses from earlier versions still work.
+
+### New
+
+- **Link previews.** Sharing the address on LinkedIn, Teams or Slack now shows a preview card: the start ring with its real service counts, the title and the number of scenarios. The page title and description say what the map is. The image (`social-preview.png`) sits next to the page; the page itself never loads it.
+- **A phone screen.** Below 1,000 pixels wide the page no longer just says it needs a desktop. It shows what the map is, a still of the start ring, and a button to copy the link to open on a computer (and Share, where your phone offers it). A link to an API or a scenario keeps its address and says what you opened. The map isn't built at that width.
+- **Script test status.** Each scenario script now says whether it has been run end to end in a dev tenant: "Tested" with the date, "Changed since last test" if the script has changed since, or "Not yet tested in a tenant". The status shows beside Download script, on each scenario in the list, and in the header of the script you download. No script has been tested yet.
+- **Report something wrong.** Every API and every scenario step has a "Something wrong here?" link that opens an issue form with the item filled in. Summarised APIs also have "Suggest notes for this API". There is a form to suggest a scenario, and Discussions for questions and ideas. About lists all three under "Help improve it".
+
+### Changed
+
+- **Plain names for the two kinds of entry.** "Curated" is now **Explained in depth** (hand-written notes checked against Microsoft Learn) and "Generated" is **Summarised** (path, permissions and schema from the Graph schema and Microsoft's catalogue), in the badges, the filter, Coverage and the footer. A summarised API's panel says what isn't written up yet.
+- **Coverage** opens with two cards: on the map, and explained in depth. When every beta-only type is on the map it now says so plainly.
+- **Legacy badge.** On Sensitivity label (and eDiscovery case, and Not in Graph: Purview) the badge said "Legacy API", as if the API itself were legacy. It now says "Legacy path in beta": the entry lists an older beta path not to build on. On Subject rights request, whose old path is in v1.0, it says "Has a legacy path". The key matches.
+- The README explains how to use the map in three steps, that it is free and community-built, and how to contribute.
+
 ## 1.0.1 (28 November 2026)
 
 Security review of the live runner (Preview). No bypass of the read-only guard, token leak or script injection was found; these are the hardening and wording fixes that came out of it.

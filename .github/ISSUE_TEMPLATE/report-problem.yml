@@ -1,0 +1,45 @@
+name: Report something wrong
+description: A permission, path, licence, limit, script or anything else on the map that isn't right.
+labels: ["data-fix"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping keep the map accurate. Please don't paste anything from your tenant that could identify it or its people.
+  - type: input
+    id: item
+    attributes:
+      label: API or scenario step
+      description: The page fills this in when you use its "Something wrong here?" link.
+      placeholder: "Sensitivity label · GET /security/dataSecurityAndGovernance/sensitivityLabels"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What's wrong?
+      options:
+        - Permission
+        - Path
+        - Licence
+        - Limit or gotcha
+        - Script
+        - Something else
+  - type: textarea
+    id: correct
+    attributes:
+      label: What should it say?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: A Microsoft Learn link, or what you saw in your own tenant.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I've removed tenant names, user names, IDs and tokens from anything I've pasted.
+          required: true

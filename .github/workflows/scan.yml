@@ -9,7 +9,7 @@ on:
     branches: [main]   # work branches don't deploy; the github-pages environment only allows main
     # everything the page is built from; the bot's own data commits don't match, so they don't trigger a run
     paths: ["data/curated.json", "data/placement.json", "data/version.json", "data/samples/**", "web/**", "vendor/**", "scanner/**",
-            "scripts/scenarios/**", "scripts/allowlist.json",
+            "scripts/scenarios/**", "scripts/allowlist.json", "scripts/tested.json", "assets/**",
             ".github/workflows/scan.yml"]
 # One scan at a time: a run queues behind the one in progress instead of racing it to push to main.
 concurrency:
@@ -35,6 +35,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}   # the Learn index uses the REST API; anonymous calls share the runner's limit of 60 an hour
       # Built outside the checkout: dist/index.html is tracked but the bot doesn't commit it, and a changed tracked
       # file makes 'git pull --rebase' below refuse to run. The build still checks the data before it is committed.
+      # It also copies assets/social-preview.png (the link-preview image) next to index.html, so Pages serves it.
       - run: python scanner/build_page.py --data data/graph-map.json --template web/template.html --out "${{ runner.temp }}/site/index.html"
       - name: Commit refreshed data
         run: |
@@ -46,6 +47,8 @@ jobs:
             git pull --rebase origin main   # main may have moved while the scan ran
             git push origin HEAD:main
           fi
+      - name: Check the link-preview image is in the site
+        run: test -s "${{ runner.temp }}/site/social-preview.png"
       - uses: actions/upload-pages-artifact@v5
         with: { path: "${{ runner.temp }}/site" }
       - id: deployment

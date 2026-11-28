@@ -2,7 +2,29 @@
 
 M365 Graph Cartographer (MGC) is an interactive map of Microsoft Graph that opens like a fan. A scheduled scanner keeps it current by reading Microsoft's published Graph schema. Graph sits in the middle with the services on a ring round it; open a service to see its sub-services, and a sub-service to see the APIs you call. Hover over any node to see its endpoint, its least-privileged permissions and its main limitation. Click it for the full notes: licensing, limitations, how to map it, its connections, and (after a scan) its live schema.
 
-Phase 1 covers the simpler workloads broadly: identity, Outlook, files and sites, Teams, tasks, reports and security. Compliance & Purview is stubbed and will be covered in depth in phase 2.
+Open it at **https://thatm365guy.github.io/M365-Graph-Cartographer/** on a computer (the map needs a screen at least 1,000 pixels wide).
+
+## How to use it in three steps
+
+1. **Start with a job.** Open Scenarios and pick the review or investigation you have to do, such as an oversharing check before a Copilot rollout or a leaver's retention. Or search for an API by name, path or permission.
+2. **Walk the route.** Each step shows the call, the least-privileged permission, the licence and the catch, with the HTTP request or its Microsoft Graph PowerShell to copy. Every API on the map opens to its path, permissions and schema; the ones explained in depth also have hand-written notes on limits and licensing.
+3. **Try it safely.** Download the scenario's read-only script and read it before you run it: each one says whether it has been run end to end in a dev tenant. Or try the live runner (Preview) on its pilot scenario, with sample data first.
+
+## Free forever, community-built
+
+M365 Graph Cartographer is free and needs no sign-up. The page has no tracking and no analytics, and it holds no tenant data. It is an independent community project, not affiliated with or endorsed by Microsoft.
+
+## How to contribute
+
+- **Something wrong?** Use "Something wrong here? ↗" at the foot of any API or scenario step. It opens the [Report something wrong](https://github.com/ThatM365Guy/M365-Graph-Cartographer/issues/new?template=report-problem.yml) form with the item filled in. Add a Microsoft Learn link if you can.
+- **A job the map should cover?** Use the [Suggest a scenario](https://github.com/ThatM365Guy/M365-Graph-Cartographer/issues/new?template=suggest-scenario.yml) form.
+- **A question or an idea?** Ask in [Discussions](https://github.com/ThatM365Guy/M365-Graph-Cartographer/discussions).
+
+Please remove tenant names, user names, IDs and tokens from anything you paste.
+
+## Coverage
+
+Every Microsoft Graph v1.0 entity type is on the map. Most are summarised from the Graph schema (path, permissions from Microsoft's catalogue, schema); a growing set is explained in depth with hand-written notes checked against Microsoft Learn. The Coverage view shows both counts.
 
 ## How it fits together
 

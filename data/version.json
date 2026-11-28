@@ -1,5 +1,6 @@
 {
-  "version": "1.0.1",
+  "version": "1.1.0",
   "released": "2026-11-28",
-  "note": "The app version shown in the page header, the About popup and the footer. Semantic versioning; bump it and add a CHANGELOG.md entry for each release to main (see CLAUDE.md)."
+  "tourVideoUrl": "",
+  "note": "The app version shown in the page header, the About popup and the footer. Semantic versioning; bump it and add a CHANGELOG.md entry for each release to main (see CLAUDE.md). tourVideoUrl: optional https:// link to the 90-second tour, shown as a button on the phone screen (empty: no button)."
 }

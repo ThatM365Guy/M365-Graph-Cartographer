@@ -19,7 +19,7 @@ What it doesn't do:
 - It does not remove role assignments or change PIM settings.
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.
 
-Tested: not yet
+Tested: see scripts/tested.json (the copy you download from the page says whether this exact script has been tested)
 This is an example to read before you run it. It is provided as-is, with no warranty. Run it in a test tenant first.
 
 Each step writes one CSV file named after the step (for example 1-users.csv) into a new dated folder under -OutputFolder. A step that fails (missing permission, licence or role) prints a warning and the script goes on to the next step.
