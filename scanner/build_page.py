@@ -161,7 +161,8 @@ AUTH_PAGE = "auth.html"
 CSP_CONNECT = "https://login.microsoftonline.com https://graph.microsoft.com"
 
 SCOPE_RX = re.compile(r"^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.Read(\.All)?$")
-WRITE_WORDS = re.compile(r"Write|Send|Manage|FullControl|Create|Delete|Update", re.I)   # as in web/live/guard.js
+# whole words between dots or hyphens, as in web/live/guard.js (RecordsManagement.Read.All is read-only)
+WRITE_WORDS = re.compile(r"(^|[.-])(ReadWrite|Write|Send|Manage|FullControl|Create|Delete|Update)([.-]|$)", re.I)
 PLACEHOLDER_RX = re.compile(r"\{([A-Za-z0-9_.]+)\}")
 LIVE_KEYS = {"says", "scopes", "whyScope", "caveat", "input", "from", "calls", "columns", "counts", "carry", "skip", "notes"}
 CALL_KEYS = {"method", "url", "body", "rows", "as", "batch", "pages", "pageBy", "format", "what", "keepEmpty", "perItemErrors"}
@@ -210,7 +211,7 @@ def live_problems(graph_map: dict, allow: dict) -> list:
     for sid in listed:
         if sid not in scen:
             errors.append(f"liveScenarios: '{sid}' is not a scenario")
-        elif not any(st.get("live", {}).get("calls") for st in scen[sid].get("steps", [])):
+        elif not any(isinstance(st.get("live"), dict) and st["live"].get("calls") for st in scen[sid].get("steps", [])):
             errors.append(f"liveScenarios: '{sid}' has no step with a live block that makes a call")
     for s in graph_map.get("scenarios", []):
         carries = set()
@@ -240,11 +241,11 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                     errors.append(f"{where}: 'scopes' must list the delegated permissions the calls need")
                 else:
                     errors += [f"{where}: scope '{x}' is not read-only (only names ending .Read or .Read.All)"
-                               for x in scopes if not isinstance(x, str) or not SCOPE_RX.match(x) or WRITE_WORDS.search(x)]
+                               for x in scopes if not isinstance(x, str) or not SCOPE_RX.fullmatch(x) or WRITE_WORDS.search(x)]
             names = {"input"}
             frm = lv.get("from")
             if frm is not None:
-                if not isinstance(frm, dict) or set(frm) != {"carry", "as"}:
+                if not isinstance(frm, dict) or set(frm) != {"carry", "as"} or not all(isinstance(x, str) for x in frm.values()):
                     errors.append(f"{where}: 'from' must be {{\"carry\": <name>, \"as\": <name>}}")
                 else:
                     if frm["carry"] not in carries:
@@ -257,7 +258,7 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                     continue
                 errors += [f"{cw}: unknown field '{k}'" for k in sorted(set(c) - CALL_KEYS)]
                 method, url = c.get("method"), c.get("url")
-                if not isinstance(url, str) or not re.match(r"^/(v1\.0|beta)/\S+$", url):
+                if not isinstance(url, str) or not re.fullmatch(r"/(v1\.0|beta)/\S+", url):   # fullmatch: no trailing newline
                     errors.append(f"{cw}: 'url' must start with /v1.0/ or /beta/")
                     url = ""
                 path = re.sub(r"^/(v1\.0|beta)", "", url.split("?", 1)[0])
@@ -292,14 +293,19 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                     errors.append(f"{where}: 'columns' must list {{label, from}} field mappings")
                 if not isinstance(lv.get("counts", []), list) or not all(isinstance(x, dict) and x.get("label") for x in lv.get("counts", [])):
                     errors.append(f"{where}: 'counts' must list {{label}} headline counts")
-            for k in lv.get("skip") or []:
+            skip = lv.get("skip") or []
+            if not isinstance(skip, list):
+                errors.append(f"{where}: 'skip' must be a list")
+                skip = []
+            for k in skip:
                 if not (isinstance(k, dict) and k.get("what") and k.get("why")):
                     errors.append(f"{where}: each 'skip' entry needs 'what' and 'why'")
-            if not all(re.fullmatch(r"\d{3}", str(k)) and isinstance(v, str) for k, v in (lv.get("notes") or {}).items()):
+            notes = lv.get("notes") or {}
+            if not isinstance(notes, dict) or not all(re.fullmatch(r"\d{3}", str(k)) and isinstance(v, str) for k, v in notes.items()):
                 errors.append(f"{where}: 'notes' maps an HTTP status (such as 403) to plain text")
             cr = lv.get("carry")
             if cr is not None:
-                if not isinstance(cr, dict) or not {"name", "key", "keep"} <= set(cr) or set(cr) - CARRY_KEYS:
+                if not isinstance(cr, dict) or not {"name", "key", "keep"} <= set(cr) or set(cr) - CARRY_KEYS or not isinstance(cr["name"], str):
                     errors.append(f"{where}: 'carry' needs name, key and keep (and may have label, tick, max, help)")
                 else:
                     carries.add(cr["name"])
@@ -367,7 +373,7 @@ def render_auth(bridge: str) -> str:
            "base-uri 'none'; form-action 'none'; object-src 'none'")
     return ('<!DOCTYPE html>\n<html lang="en-GB">\n<head>\n<meta charset="utf-8">\n'
             f'<meta http-equiv="Content-Security-Policy" content="{csp}">\n'
-            '<meta name="referrer" content="no-referrer">\n<title>Microsoft Authentication</title>\n</head>\n<body>\n'
+            '<meta name="referrer" content="no-referrer">\n<title>M365 Graph Cartographer: finishing sign-in</title>\n</head>\n<body>\n'
             '<p id="m">Finishing sign-in for M365 Graph Cartographer. This window closes by itself.</p>\n'
             f"<script>{bridge}</script>\n<script>{run}</script>\n</body>\n</html>\n")
 

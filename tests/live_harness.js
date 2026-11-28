@@ -132,6 +132,7 @@ async function task(t){
       await eng.request({method: 'GET', url: GRAPH + '/v1.0/x/../sites?search=a b', scopes: ['Sites.Read.All']});
       return sent;
     }
+    case 'fillBody': return t.inputs.map(input => R.fillBody(t.body, {input, site: {webUrl: 'https://x.example/sites/a"b'}}));
     case 'csv': return {out: R.toCsv(t.columns, t.rows), parsed: R.parseCsv(t.text)};
     default: throw new Error('unknown task ' + t.kind);
   }

@@ -61,12 +61,17 @@ const MGCRunner = (() => {
     });
   }
   // The same placeholders inside the string values of a JSON body (no encoding: the body is sent as JSON).
+  // A placeholder inside a quoted term (path:"{site.webUrl}") loses any quotes, so its value can't close the term
+  // early. One outside quotes ({input}, the person's own words or KQL) keeps its quotes, so a phrase search stays a
+  // phrase search, unless they are unbalanced and would swallow the rest of the query.
   function fillBody(tpl, ctx){
     if (tpl === undefined || tpl === null) return undefined;
-    if (typeof tpl === 'string') return tpl.replace(/\{([A-Za-z0-9_.]+)\}/g, (m, p) => {
+    if (typeof tpl === 'string') return tpl.replace(/\{([A-Za-z0-9_.]+)\}/g, (m, p, at) => {
       const v = get(ctx, p);
       if (v === undefined || v === null || typeof v === 'object') throw new Error(`No value for {${p}} in the request body.`);
-      return String(v).replace(/"/g, '');   // keeps a value from closing a quoted KQL term early
+      const s = String(v), quotes = x => (x.match(/"/g) || []).length;
+      const inside = quotes(tpl.slice(0, at)) % 2 === 1;
+      return inside || quotes(s) % 2 === 1 ? s.replace(/"/g, '') : s;
     });
     if (Array.isArray(tpl)) return tpl.map(x => fillBody(x, ctx));
     if (typeof tpl === 'object') { const o = {}; for (const k of Object.keys(tpl)) o[k] = fillBody(tpl[k], ctx); return o; }
@@ -147,7 +152,7 @@ const MGCRunner = (() => {
       401: 'Your sign-in has expired or is not valid. Sign in again, then run the step again.',
       403: 'Microsoft Graph refused: your account does not have access to this.',
       404: 'Microsoft Graph could not find it. It may have been deleted, or you may not be able to see it.',
-      423: 'The file is locked, so its labels could not be read.',
+      423: 'It is locked, so it could not be read.',
       429: 'Microsoft Graph is busy and asked MGC to slow down. Wait a minute, then run the step again.',
       503: 'Microsoft Graph is busy or unavailable. Wait a minute, then run the step again.',
       504: 'Microsoft Graph took too long to answer. Wait a minute, then run the step again.'

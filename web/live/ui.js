@@ -26,7 +26,10 @@ const MGCLive = (() => {
     for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.append(k instanceof Node ? k : String(k));
     return el;
   }
-  const store = (area, k, v) => { try { if (v === undefined) return area.getItem(k); if (v === null) area.removeItem(k); else area.setItem(k, v); } catch (e) { return null; } return null; };
+  // Browser storage can be blocked (a sandboxed frame, site data turned off): then even reading `localStorage` throws,
+  // so the area is passed as a function and read inside the try. The page must still start.
+  const LOCAL = () => localStorage, SESSION = () => sessionStorage;
+  const store = (areaOf, k, v) => { try { const area = areaOf(); if (v === undefined) return area.getItem(k); if (v === null) area.removeItem(k); else area.setItem(k, v); } catch (e) { return null; } return null; };
   const msgOf = e => String((e && (e.errorMessage || e.message)) || e || 'Unknown error');
   const time = t => { try { return new Date(t).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'}); } catch (e) { return ''; } };
 
@@ -36,20 +39,23 @@ const MGCLive = (() => {
     const LIVE_SET = new Set(D.liveScenarios || []);
     const here = location.href.split('#')[0].split('?')[0];
     const base = (L.origins || []).find(o => here.startsWith(o));
+    // the registered address in other capitals: Microsoft compares redirect addresses exactly, so sign-in can't return here
+    const nearly = base ? '' : (L.origins || []).find(o => here.toLowerCase().startsWith(o.toLowerCase())) || '';
     const hasMsal = typeof msal !== 'undefined' && typeof msal.createStandardPublicClientApplication === 'function';
     const canLive = !!base && window.isSecureContext && hasMsal && !!(window.crypto && crypto.subtle) && window.top === window;
     const whyNot = canLive ? '' :
       location.protocol === 'file:' ? 'This copy of MGC was opened as a file, so Microsoft sign-in can’t return to it. You can try the sample data here, or open the live site to run against your tenant.'
       : window.top !== window ? 'This copy of MGC is shown inside another page, so it can’t sign you in. You can try the sample data here, or open the live site to run against your tenant.'
-      : !base ? `This copy of MGC is hosted at ${location.origin}, which isn’t a registered sign-in address. You can try the sample data here, or open the live site to run against your tenant.`
+      : nearly ? `This address differs from the registered one only in its capital letters, so Microsoft sign-in can’t return to it. You can try the sample data here, or open ${nearly} to run against your tenant.`
+      : !base ? `This copy of MGC is at ${here}, which isn’t a registered sign-in address. You can try the sample data here, or open the live site to run against your tenant.`
       : 'This browser is missing something sign-in needs, so only the sample data is available here.';
     const REDIRECT = base ? base + (L.authPage || 'auth.html') : '';
 
     /* ---------------- state (memory only) ---------------- */
-    const AUTH = {tenant: store(localStorage, KEY_TENANT) || '', client: store(localStorage, KEY_CLIENT) || '', key: '', pca: null, account: null,
+    const AUTH = {tenant: store(LOCAL, KEY_TENANT) || '', client: store(LOCAL, KEY_CLIENT) || '', key: '', pca: null, account: null,
                   granted: new Set(), preparing: false, error: ''};
     const FLIGHTS = new Set();   // AbortControllers of live requests in flight, so signing out can cancel them
-    let understood = store(sessionStorage, KEY_OK) === '1';
+    let understood = store(SESSION, KEY_OK) === '1';
     const RUNS = new Map();   // `${scenario}|${mode}` -> run
     const MODE = new Map();   // scenario -> 'sample' | 'live'
     const modeOf = sid => MODE.get(sid) || 'sample';
@@ -61,7 +67,7 @@ const MGCLive = (() => {
     function stepOf(R, i){
       if (!R.steps[i]) {
         const lv = (SC[R.sid].steps[i] || {}).live || {};
-        R.steps[i] = {state: 'idle', result: null, ticks: new Map(), input: lv.input ? lv.input.default || '' : undefined, error: '', consentError: ''};
+        R.steps[i] = {state: 'idle', result: null, ticks: new Map(), input: lv.input ? lv.input.default || '' : undefined, error: '', note: '', consentError: ''};
       }
       return R.steps[i];
     }
@@ -83,7 +89,9 @@ const MGCLive = (() => {
       const t = AUTH.tenant.trim(), c = AUTH.client.trim();
       if (!canLive || !(GUID_RX.test(c) && (GUID_RX.test(t) || DOMAIN_RX.test(t)))) return;
       const key = t.toLowerCase() + '|' + c.toLowerCase();
-      if (AUTH.key === key && (AUTH.pca || AUTH.preparing)) return;
+      // failedKey: MSAL couldn't start for these values. Not tried again until one of the boxes is changed, or the
+      // re-draw at the end of this function would call it again for ever.
+      if (AUTH.failedKey === key || (AUTH.key === key && (AUTH.pca || AUTH.preparing))) return;
       AUTH.key = key; AUTH.pca = null; AUTH.account = null; AUTH.granted = new Set(); AUTH.preparing = true; AUTH.error = '';
       refresh();
       try {
@@ -93,7 +101,7 @@ const MGCLive = (() => {
           system: {allowPlatformBroker: false, serverTelemetryEnabled: false, loggerOptions: {piiLoggingEnabled: false, loggerCallback(){}}}
         });
         if (AUTH.key === key) AUTH.pca = pca;
-      } catch (e) { if (AUTH.key === key) AUTH.error = 'MGC couldn’t prepare sign-in: ' + msgOf(e); }
+      } catch (e) { if (AUTH.key === key) { AUTH.failedKey = key; AUTH.error = 'MGC couldn’t prepare sign-in: ' + msgOf(e) + ' Change either box to try again.'; } }
       if (AUTH.key === key) AUTH.preparing = false;
       refresh();
     }
@@ -187,7 +195,15 @@ const MGCLive = (() => {
     }
     async function runOneInner(s, i, R, ss, lv){
       if (!lv || !(lv.calls || []).length) { ss.state = 'skipped'; refresh(); return 'skipped'; }
-      ss.error = ''; ss.consentError = '';
+      ss.error = ''; ss.note = ''; ss.consentError = '';
+      let carried;
+      if (lv.from) {   // before any permission is asked for
+        const j = sourceOf(s, i, lv.from.carry), src = j >= 0 ? stepOf(R, j) : null;
+        if (!src || !src.result) { ss.state = 'failed'; ss.result = null; ss.error = `Run step ${j + 1} first: this step uses what you tick there.`; refresh(); return 'failed'; }
+        carried = src.result.carry.filter(c => src.ticks.get(c.key));
+        // nothing to read is an answer, not a failure (step 2 found no broad sharing links, say)
+        if (!carried.length) { ss.state = 'skipped'; ss.result = null; ss.note = `Nothing is ticked in step ${j + 1}, so this step had nothing to read. To run it, tick at least one item there.`; refresh(); return 'skipped'; }
+      }
       if (R.mode === 'live') {
         if (!AUTH.account) { ss.error = 'Sign in first, under Where to run it on the left.'; refresh(); return 'stopped'; }
         if (!lv.scopes.every(x => AUTH.granted.has(x))) {
@@ -195,13 +211,6 @@ const MGCLive = (() => {
           ss.consentResolve = null;
           if (!ok) { ss.state = 'idle'; ss.error = 'Stopped: the permission wasn’t given, so nothing was sent.'; refresh(); return 'stopped'; }
         }
-      }
-      let carried;
-      if (lv.from) {
-        const j = sourceOf(s, i, lv.from.carry), src = j >= 0 ? stepOf(R, j) : null;
-        if (!src || !src.result) { ss.state = 'failed'; ss.error = `Run step ${j + 1} first: this step uses what you tick there.`; refresh(); return 'failed'; }
-        carried = src.result.carry.filter(c => src.ticks.get(c.key));
-        if (!carried.length) { ss.state = 'failed'; ss.error = `Nothing is ticked in step ${j + 1}, so this step has nothing to read. Tick at least one item there.`; refresh(); return 'failed'; }
       }
       ss.state = 'running'; R.busy = true; refresh();
       try {
@@ -215,6 +224,7 @@ const MGCLive = (() => {
         setHop(R, 'page', ss.state === 'done' ? `Step ${i + 1} finished: ${ok} ${ok === 1 ? 'row' : 'rows'}${res.errors.length ? `, ${res.errors.length} problem(s)` : ''}${res.truncated ? ', not everything was read' : ''}.` : `Step ${i + 1} didn’t finish.`);
       } catch (e) {
         ss.state = 'failed'; ss.error = msgOf(e);
+        ss.result = null; ss.ticks = new Map();   // not the last run's results under this run's error
         setHop(R, 'page', `Step ${i + 1} failed.`);
       }
       R.busy = false; refresh();
@@ -230,11 +240,17 @@ const MGCLive = (() => {
       for (let i = 0; i < s.steps.length; i++) {
         const lv = s.steps[i].live, label = N[s.steps[i].node] ? N[s.steps[i].node].label : `Step ${i + 1}`;
         if (!lv) { R.summary.push({i, label, state: 'skipped', why: 'This step has no read-only call in the runner.'}); continue; }
-        if ((lv.calls || []).length) {
+        // a step that reads what an earlier step found isn't run on that step's old or missing results
+        const j = lv.from ? sourceOf(s, i, lv.from.carry) : -1;
+        if ((lv.calls || []).length && j >= 0 && stepOf(R, j).state !== 'done') {
+          const w = stepOf(R, i);
+          w.state = 'idle'; w.result = null; w.error = ''; w.note = `Not run: step ${j + 1} has no results to pass on.`;
+          R.summary.push({i, label, state: 'skipped', why: w.note});
+        } else if ((lv.calls || []).length) {
           SEL.set(s.id, i); refresh();   // show each step on the right as it runs
           const st = await runOne(s, i, true, R), ss = stepOf(R, i);
           const rows = ss.result ? ss.result.rows.filter(r => !r._error).length : 0;
-          R.summary.push({i, label, state: st, why: st === 'done' ? `${rows} ${rows === 1 ? 'row' : 'rows'}${ss.result.errors.length ? `; ${ss.result.errors.length} problem(s), see the step` : ''}${ss.result.truncated ? '; not everything was read, see the step' : ''}` : ss.error});
+          R.summary.push({i, label, state: st, why: st === 'done' ? `${rows} ${rows === 1 ? 'row' : 'rows'}${ss.result.errors.length ? `; ${ss.result.errors.length} problem(s), see the step` : ''}${ss.result.truncated ? '; not everything was read, see the step' : ''}` : (ss.error || ss.note)});
           if (st === 'stopped') { paintSummary(); break; }
         }
         for (const k of lv.skip || []) R.summary.push({i, label, state: 'skipped', why: `${k.what}: ${k.why}`});
@@ -282,7 +298,7 @@ const MGCLive = (() => {
     if (back) {
       tick.addEventListener('change', () => { go.disabled = !tick.checked; });
       go.addEventListener('click', () => {
-        if (tick.checked && !understood) { understood = true; store(sessionStorage, KEY_OK, '1'); }
+        if (tick.checked && !understood) { understood = true; store(SESSION, KEY_OK, '1'); }
         closeExplainer(); refresh();
       });
       document.getElementById('lxClose').addEventListener('click', () => { afterOk = null; closeExplainer(); });
@@ -426,7 +442,7 @@ const MGCLive = (() => {
       parts.push(seg);
       if (!canLive) parts.push(h('p', {class: 'lnote'}, whyNot));
       if (mode === 'sample') {
-        parts.push(h('p', {class: 'lnote'}, 'Sample data uses made-up responses for a fictional organisation (Hollowbrook Trading). Nothing is sent, and no permission is asked for. The read-only guard still checks every request.'));
+        parts.push(h('p', {class: 'lnote'}, 'Sample data uses made-up responses for a fictional organisation. Nothing is sent, and no permission is asked for. The read-only guard still checks every request.'));
       } else {
         parts.push(signInBlock());
       }
@@ -446,6 +462,8 @@ const MGCLive = (() => {
         h('p', {}, 'Signed in as ', h('b', {}, AUTH.account.username || AUTH.account.name || 'you'), '.'),
         h('p', {class: 'lnote'}, AUTH.granted.size ? `Permissions given in this session: ${[...AUTH.granted].join(', ')}.` : 'No permission to read data has been asked for yet. Each step asks for its own when you run it.'),
         h('button', {class: 'pbtn', type: 'button', onclick: signOut}, 'Sign out'));
+      // the permissions this scenario's steps ask for, from its live blocks
+      const needs = [...new Set((current ? current.steps : []).flatMap(st => st.live && (st.live.calls || []).length ? st.live.scopes : []))];
       const t = h('input', {id: 'liveTenant', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'contoso.onmicrosoft.com or tenant ID'});
       const c = h('input', {id: 'liveClient', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: '00000000-0000-0000-0000-000000000000'});
       t.value = AUTH.tenant; c.value = AUTH.client;
@@ -453,7 +471,7 @@ const MGCLive = (() => {
       const btn = h('button', {class: 'pbtn solid', type: 'button', onclick: signIn}, 'Sign in with Microsoft');
       const sync = () => {
         AUTH.tenant = t.value.trim(); AUTH.client = c.value.trim();
-        store(localStorage, KEY_TENANT, AUTH.tenant || null); store(localStorage, KEY_CLIENT, AUTH.client || null);
+        store(LOCAL, KEY_TENANT, AUTH.tenant || null); store(LOCAL, KEY_CLIENT, AUTH.client || null);
         const okT = GUID_RX.test(AUTH.tenant) || DOMAIN_RX.test(AUTH.tenant), okC = GUID_RX.test(AUTH.client);
         hint.textContent = !AUTH.tenant || !AUTH.client ? 'Enter your tenant and the app (client) ID of the app registration your organisation created for MGC.'
           : !okT ? 'The tenant should be a domain such as contoso.onmicrosoft.com, or a tenant ID.'
@@ -462,7 +480,8 @@ const MGCLive = (() => {
         btn.disabled = !(okT && okC && AUTH.pca && !AUTH.preparing);
         if (okT && okC) prepare();
       };
-      t.addEventListener('change', sync); c.addEventListener('change', sync);
+      const changed = () => { AUTH.failedKey = ''; sync(); };
+      t.addEventListener('change', changed); c.addEventListener('change', changed);
       t.addEventListener('input', () => { btn.disabled = true; }); c.addEventListener('input', () => { btn.disabled = true; });
       sync();
       return h('div', {class: 'lsign'},
@@ -475,7 +494,7 @@ const MGCLive = (() => {
             h('li', {}, 'In the Microsoft Entra admin center, go to App registrations and choose New registration. Choose "Accounts in this organizational directory only".'),
             h('li', {}, 'Under Redirect URI, choose Single-page application (SPA) and enter ', h('code', {}, REDIRECT || 'https://thatm365guy.github.io/M365-Graph-Cartographer/auth.html'), '.'),
             h('li', {}, 'Add no client secret and no certificate. The app only signs people in and asks for delegated, read-only permissions.'),
-            h('li', {}, 'Under API permissions, add the Microsoft Graph delegated permissions the steps use (Sites.Read.All, Files.Read.All, Reports.Read.All) and grant admin consent. Reports.Read.All always needs it.'),
+            h('li', {}, `Under API permissions, add the Microsoft Graph delegated permissions this scenario’s steps use (${needs.join(', ')}) and grant admin consent. Some permissions always need admin consent; each step says so when it does.`),
             h('li', {}, 'Copy the Directory (tenant) ID and the Application (client) ID into the boxes above.')),
           h('p', {class: 'lnote'}, 'MGC remembers these two values in this browser so you don’t have to type them again. It never stores your access token.')));
     }
@@ -511,6 +530,7 @@ const MGCLive = (() => {
           ss.state === 'running' ? h('span', {class: 'lnote'}, 'Running…') : null));
       }
       if (ss.error) parts.push(h('p', {class: 'lerr', role: 'alert'}, ss.error));
+      if (ss.note) parts.push(h('p', {class: 'lnote', role: 'status'}, ss.note));
       if (ss.result) parts.push(...resultView(s, i, lv, ss));
       el.replaceChildren(...parts);
     }

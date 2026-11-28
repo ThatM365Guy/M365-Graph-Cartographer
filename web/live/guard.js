@@ -11,8 +11,10 @@ const MGCGuard = (() => {
   const VERSIONS = ['v1.0', 'beta'];
   const MAX_BATCH = 20;   // Learn: JSON batch requests are limited to 20 individual requests
   const SCOPE_RX = /^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.Read(\.All)?$/;
-  // A name can end .Read and still sound like a write (Mail.ReadWrite.Read is no real permission, but the guard doesn't rely on that).
-  const WRITE_WORDS = /Write|Send|Manage|FullControl|Create|Delete|Update/i;
+  // A name can end .Read and still sound like a write (Mail.ReadWrite.Read is no real permission, but the guard doesn't
+  // rely on that). Whole words only, between dots or hyphens: RecordsManagement.Read.All and
+  // DeviceManagementManagedDevices.Read.All are real read-only permissions.
+  const WRITE_WORDS = /(^|[.-])(ReadWrite|Write|Send|Manage|FullControl|Create|Delete|Update)([.-]|$)/i;
   const OIDC = ['openid', 'profile', 'email', 'offline_access'];
   const BATCH_HEADERS = ['consistencylevel'];
   const BATCH_KEYS = ['id', 'method', 'url', 'headers', 'dependsOn'];   // exact names; anything else is refused
@@ -88,7 +90,8 @@ const MGCGuard = (() => {
         return 'Requests inside a batch must use a relative Graph path, such as /sites.';
       }
       // checked as written, because Graph, not the browser, resolves the address of a request inside a batch
-      if (/(^|\/)\.\.?(\/|\?|$)|%2e|%2f|%5c|\s/i.test(url)) return 'A request inside a batch has dots, encoded slashes or spaces in its path, which aren’t allowed.';
+      // (dots and encoded slashes matter in the path only: a query value such as an encoded web address is fine)
+      if (/\s/.test(url) || /(^|\/)\.\.?(\/|$)|%2e|%2f|%5c/i.test(url.split(/[?#]/)[0])) return 'A request inside a batch has dots, encoded slashes or spaces in its path, which aren’t allowed.';
       const inner = parseGraphUrl(`https://${HOST}/${version}${url}`);
       if (inner.error) return inner.error;
       if (inner.path.split('/').includes('$batch')) return 'A batch cannot contain another batch.';

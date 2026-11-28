@@ -15,6 +15,12 @@ Security review of the live runner (Preview). No bypass of the read-only guard, 
 - **Guard.** The audit log search, which creates a search, is no longer allowed from the page (the scripts still use it). The runner sends the address exactly as the guard parsed it, and permission names are checked again before Microsoft is asked for them.
 - **CSV export.** Cells that start with a line feed, or with spaces before `=`, `+`, `-` or `@`, are now neutralised too.
 - A sign-in that finishes after the tenant or app ID was changed is no longer used.
+- **The map starts when browser storage is blocked.** In a sandboxed frame, or with site data turned off, the page failed to start. It now starts, and the runner simply doesn't remember the tenant and app ID.
+- **Read-only permissions with "Management" in the name** (such as RecordsManagement.Read.All) were treated as able to change data. The guard now looks for whole words.
+- **Quotes in your search words are kept** in the sensitive-files step, so a phrase search stays a phrase search.
+- **A step with nothing to read is not a failure.** If nothing is ticked in the step before, the step is marked skipped and says why, before any permission is asked for. A step that fails no longer leaves its last results on screen, and Run all doesn't run later steps on them.
+- If the sign-in library can't start, the form says so once and waits for you to change a value.
+- The app registration how-to lists the permissions of the scenario you are running. The sign-in return page is titled for M365 Graph Cartographer, and the Run page explains when the site address differs only in capital letters.
 
 ## 1.0.0 (28 November 2026)
 

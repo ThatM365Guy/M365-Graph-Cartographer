@@ -156,6 +156,8 @@ class Guard(unittest.TestCase):
             self.batch([{"id": "1", "method": "GET", "url": "/sites/%2e%2e/drive"}]),
             self.batch([{"id": "1", "method": "GET", "url": "/sites/a%2Fb"}]),
             self.batch([{"id": "1", "method": "GET", "url": "/sites/x y"}]))
+        # an encoded slash in a query value (a filled-in web address) is fine; in the path it is not
+        self.assertAllowed(self.batch([{"id": "1", "method": "GET", "url": "/sites?$filter=webUrl%20eq%20'https%3A%2F%2Fx.example%2Fsites%2Fa'"}]))
 
     def test_allow_list_placeholders_are_plain_segments(self):
         url = GRAPH + "/v1.0/drives/{d}/items/{i}/extractSensitivityLabels"
@@ -170,7 +172,12 @@ class Guard(unittest.TestCase):
 
     def test_scopes_must_end_read_or_read_all(self):
         self.assertAllowed(self.get(GRAPH + "/v1.0/me", scopes=["User.Read"]),
-                           self.get(GRAPH + "/v1.0/me", scopes=["AuditLogsQuery-Entra.Read.All", "Reports.Read.All"]))
+                           self.get(GRAPH + "/v1.0/me", scopes=["AuditLogsQuery-Entra.Read.All", "Reports.Read.All"]),
+                           # read-only names that merely contain "Manage": whole words only count as writes
+                           self.get(GRAPH + "/v1.0/me", scopes=["RecordsManagement.Read.All", "EntitlementManagement.Read.All",
+                                                                "DeviceManagementManagedDevices.Read.All", "ManagedTenants.Read.All"]))
+        self.assertEqual(harness([{"kind": "writeScopes", "scopes": ["RecordsManagement.Read.All", "Sites.Manage.Read.All"]}])[0],
+                         ["Sites.Manage.Read.All"])
         for bad in (["Files.ReadWrite.All"], ["Mail.Send"], ["Sites.Read.All", "Sites.FullControl.All"], ["Files.Read.All.Evil"],
                     ["Mail.ReadWrite.Read"], ["Mail-ReadWrite.Read"], ["Sites.Manage.Read.All"],
                     ["https://graph.microsoft.com/Files.Read.All"], ["Read"], [""], [], None, ["User.Read "]):
@@ -273,6 +280,13 @@ class Runner(unittest.TestCase):
         r = harness([{"kind": "notes"}])[0]
         self.assertTrue(r["errors"][0].startswith("Needs a reports role."))
 
+    def test_quotes_in_the_persons_own_search_words_are_kept(self):
+        body = {"q": '{input} path:"{site.webUrl}"'}
+        r = harness([{"kind": "fillBody", "body": body, "inputs": ['"project falcon"', 'salary', '"unbalanced']}])[0]
+        self.assertEqual(r[0]["q"], '"project falcon" path:"https://x.example/sites/ab"')   # a phrase stays a phrase
+        self.assertEqual(r[1]["q"], 'salary path:"https://x.example/sites/ab"')             # a value inside quotes can't close them
+        self.assertEqual(r[2]["q"], 'unbalanced path:"https://x.example/sites/ab"')         # an odd quote would swallow the path: filter
+
     def test_csv_export_and_parse(self):
         cols = [{"label": "Name", "from": "a"}, {"label": "Note", "from": "b"}]
         rows = [{"a": "=HYPERLINK(\"x\")", "b": "has, comma"}, {"a": "+1", "b": "line\nbreak"}, {"a": "@SUM(1)", "b": "-2"},
@@ -333,6 +347,25 @@ class LiveBlocks(unittest.TestCase):
         gm = self.gm()
         gm["liveScenarios"].append("no-such-scenario")
         self.assertTrue(any("is not a scenario" in e for e in build_page.live_problems(gm, ALLOW)))
+
+    def test_schema_check_reports_odd_shapes_instead_of_crashing(self):
+        cases = {
+            "must be an object": lambda st: st.update(live=None) or st.update(live="todo"),
+            "'notes'": lambda st: st["live"].update(notes=["403"]),
+            "'from'": lambda st: st["live"].update({"from": {"carry": ["sites"], "as": "site"}}),
+            "'carry'": lambda st: st["live"].update(carry={"name": ["x"], "key": "a", "keep": "b"}),
+            "'skip'": lambda st: st["live"].update(skip="no"),
+            "not read-only": lambda st: st["live"].update(scopes=["Sites.Read.All\n"]),   # the browser guard refuses it too
+            "must start with /v1.0/": lambda st: st["live"]["calls"][0].update(url="/v1.0/sites\n"),
+        }
+        for want, mutate in cases.items():
+            gm = self.gm()
+            mutate(self.pilot(gm)["steps"][1])
+            errs = build_page.live_problems(gm, ALLOW)
+            self.assertTrue(any(want in e for e in errs), f"{want}: {errs}")
+        gm = self.gm()   # read-only names that contain "Manage" pass the build, as they pass the guard
+        self.pilot(gm)["steps"][0]["live"]["scopes"] = ["RecordsManagement.Read.All"]
+        self.assertEqual(build_page.live_problems(gm, ALLOW), [])
 
     def test_build_fails_on_a_bad_live_block(self):
         gm = self.gm()
@@ -417,6 +450,7 @@ class PageSafety(unittest.TestCase):
         self.assertNotIn("connect-src", pol)   # default-src 'none': the bridge page makes no requests
         self.assertIn("broadcastResponseToMainFrame", scripts[1])
         self.assertIn('content="no-referrer"', self.auth)
+        self.assertNotIn("<title>Microsoft", self.auth)   # MGC's own page, so it doesn't call itself Microsoft's
 
     def test_runner_code_rules(self):
         code = {n: read("web", "live", n) for n in build_page.LIVE_FILES}
@@ -430,6 +464,9 @@ class PageSafety(unittest.TestCase):
         # the browser keeps the tenant, the client ID and the 'I understand' tick, and nothing else
         self.assertEqual(sorted(set(re.findall(r"'(mgc-live-[a-z]+)'", allc))), ["mgc-live-client", "mgc-live-tenant", "mgc-live-understood"])
         self.assertNotRegex(allc, r"(local|session)Storage\.setItem\(")   # only through store(), with those keys
+        # blocked storage throws on the accessor itself, so it is only ever read inside store()'s try
+        self.assertEqual(len(re.findall(r"\b(?:local|session)Storage\b", bare)), 2, "only the LOCAL and SESSION getters name storage")
+        self.assertNotRegex(code["ui.js"], r"Sites\.Read\.All|Hollowbrook")   # nothing about one scenario in the runner's own text
         self.assertIn("cacheLocation: 'memoryStorage'", code["ui.js"])
         self.assertIn("serverTelemetryEnabled: false", code["ui.js"])
         self.assertIn("redirect: 'manual'", code["ui.js"])   # a Graph redirect to another host is never followed
