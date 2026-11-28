@@ -107,11 +107,20 @@ class Guard(unittest.TestCase):
         trimmed["uris"] = {k: v for k, v in trimmed["uris"].items() if "search/query" not in v["call"]}
         v = harness([{"kind": "guard", "allow": trimmed, "req": {"method": "POST", "url": GRAPH + "/v1.0/search/query", "scopes": ["Files.Read.All"]}}])[0]
         self.assertFalse(v["ok"])
-        for entry in ALLOW["uris"].values():   # every POST on the scripts' list is a POST the browser allows
+        # every POST on the scripts' list is a POST the browser allows, unless it is marked for the scripts only
+        for entry in ALLOW["uris"].values():
             m, path = entry["call"].split(" ", 1)
             self.assertEqual(m, "POST")
             v = self.check([{"method": "POST", "url": GRAPH + "/v1.0" + path.replace("{id}", "x"), "scopes": ["Files.Read.All"]}])[0]
-            self.assertTrue(v["ok"], entry["call"])
+            self.assertEqual(v["ok"], entry.get("runner") is not False, entry["call"])
+
+    def test_posts_that_create_something_are_for_the_scripts_only(self):
+        """The audit log search creates a search, so the page never sends it; the build check agrees with the guard."""
+        audit = ALLOW["uris"]["/security/auditLog/queries"]
+        self.assertIs(audit.get("runner"), False)
+        self.assertRefused({"method": "POST", "url": GRAPH + "/v1.0/security/auditLog/queries", "scopes": ["AuditLogsQuery-Entra.Read.All"], "body": {}})
+        self.assertFalse(any(p.match("/security/auditLog/queries") for p in build_page.post_patterns(ALLOW)))
+        self.assertTrue(any(p.match("/search/query") for p in build_page.post_patterns(ALLOW)))
 
     def test_batch_only_when_every_request_inside_is_a_get(self):
         ok = {"id": "1", "method": "GET", "url": "/sites/x/drive"}
@@ -238,6 +247,18 @@ class Runner(unittest.TestCase):
         self.assertEqual(r["rows"], 45)
         self.assertEqual(r["errors"], [])
 
+    def test_cut_off_results_are_reported(self):
+        cut, failed = harness([{"kind": "truncation"}, {"kind": "batchPageFails"}])
+        self.assertEqual((cut["cut"], cut["rows"], cut["whole"]), (1, 2, 0))
+        self.assertEqual(failed["rows"], 2)                                  # the first pages are kept
+        self.assertEqual(len(failed["errors"]), 1)
+        self.assertIn("Some results for one item are missing", failed["errors"][0])
+        ui = read("web", "live", "ui.js")
+        self.assertIn("Not everything was read", ui)                         # the step says so
+
+    def test_the_runner_sends_the_address_the_guard_parsed(self):
+        self.assertEqual(harness([{"kind": "sentUrl"}])[0], [GRAPH + "/v1.0/sites?search=a%20b"])
+
     def test_next_link_to_another_host_is_refused(self):
         r = harness([{"kind": "foreignNextLink"}])[0]
         self.assertEqual(r["sent"], [GRAPH + "/v1.0/sites?search=x"])
@@ -254,13 +275,15 @@ class Runner(unittest.TestCase):
 
     def test_csv_export_and_parse(self):
         cols = [{"label": "Name", "from": "a"}, {"label": "Note", "from": "b"}]
-        rows = [{"a": "=HYPERLINK(\"x\")", "b": "has, comma"}, {"a": "+1", "b": "line\nbreak"}, {"a": "@SUM(1)", "b": "-2"}]
+        rows = [{"a": "=HYPERLINK(\"x\")", "b": "has, comma"}, {"a": "+1", "b": "line\nbreak"}, {"a": "@SUM(1)", "b": "-2"},
+                {"a": "  =1+1", "b": "\n=2"}]
         text = 'A,B\r\n"x, y","say ""hi"""\r\n1,\r\n'
         r = harness([{"kind": "csv", "columns": cols, "rows": rows, "text": "﻿" + text}])[0]
         lines = r["out"].lstrip("﻿").split("\r\n")
         self.assertEqual(lines[1], '"\'=HYPERLINK(""x"")","has, comma"')   # a formula is neutralised
         self.assertTrue(lines[2].startswith("+1,"))                         # a plain number stays a number
         self.assertEqual(lines[3], "'@SUM(1),-2")
+        self.assertTrue(r["out"].lstrip("\ufeff").split("\r\n", 4)[4].startswith("'  =1+1,\"'\n=2\""))   # leading spaces or a line feed
         self.assertEqual(r["parsed"], [{"A": "x, y", "B": 'say "hi"'}, {"A": "1", "B": ""}])
 
 
@@ -381,6 +404,10 @@ class PageSafety(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(f.read()).hexdigest(), digest, name)
         self.assertIn(f"/*! @azure/msal-browser v{build_page.MSAL_VERSION} ", self.html)
         self.assertNotRegex(self.html, r"<script[^>]+src=")   # nothing loaded from a CDN
+        # the manifest that lets dependency scanners see the vendored copy names the same version, exactly
+        pkg = json.loads(read("vendor", "msal-browser", "package.json"))
+        self.assertEqual(pkg["dependencies"], {"@azure/msal-browser": build_page.MSAL_VERSION})
+        self.assertIs(pkg["private"], True)
 
     def test_auth_page_runs_only_the_redirect_bridge(self):
         pol = self.csp(self.auth)
@@ -406,6 +433,9 @@ class PageSafety(unittest.TestCase):
         self.assertIn("cacheLocation: 'memoryStorage'", code["ui.js"])
         self.assertIn("serverTelemetryEnabled: false", code["ui.js"])
         self.assertIn("redirect: 'manual'", code["ui.js"])   # a Graph redirect to another host is never followed
+        self.assertIn("MGCGuard.checkScopes(lv.scopes)", code["ui.js"])   # checked again before the consent pop-up
+        self.assertLess(code["ui.js"].index("MGCGuard.checkScopes(lv.scopes)"), code["ui.js"].index("acquireTokenPopup("))
+        self.assertIn("signal: flight.signal", code["ui.js"])   # signing out cancels requests in flight
         self.assertIn("res.type === 'opaqueredirect'", code["ui.js"])
 
     def test_live_origins_match_the_redirect_uris_in_the_docs(self):

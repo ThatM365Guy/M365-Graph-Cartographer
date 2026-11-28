@@ -3,8 +3,9 @@
    - Graph data is only ever shown as text (textContent / text nodes). This file never builds HTML from strings.
    - Every request goes through MGCRunner, which checks it with MGCGuard before calling send(). liveSend() below is
      the only code in the page that calls fetch(), and only for requests the guard has allowed.
-   - The access token stays in MSAL's memory cache. The browser only keeps the tenant and the app (client) ID
-     (localStorage) and the "I understand" tick for this session (sessionStorage). Results live in this tab only.
+   - The access token (and MSAL's refresh token) stay in MSAL's memory cache. MGC itself only keeps the tenant and
+     the app (client) ID (localStorage) and the "I understand" tick for this session (sessionStorage). MSAL also keeps
+     short-lived sign-in state, not tokens, in session storage while a pop-up is open. Results live in this tab only.
    - Nothing is sent anywhere except Microsoft Entra sign-in and Microsoft Graph. No analytics, no telemetry. */
 const MGCLive = (() => {
   const SVGNS = 'http://www.w3.org/2000/svg';
@@ -47,6 +48,7 @@ const MGCLive = (() => {
     /* ---------------- state (memory only) ---------------- */
     const AUTH = {tenant: store(localStorage, KEY_TENANT) || '', client: store(localStorage, KEY_CLIENT) || '', key: '', pca: null, account: null,
                   granted: new Set(), preparing: false, error: ''};
+    const FLIGHTS = new Set();   // AbortControllers of live requests in flight, so signing out can cancel them
     let understood = store(sessionStorage, KEY_OK) === '1';
     const RUNS = new Map();   // `${scenario}|${mode}` -> run
     const MODE = new Map();   // scenario -> 'sample' | 'live'
@@ -97,43 +99,72 @@ const MGCLive = (() => {
     }
     // Called straight from the click, so the browser lets the pop-up open.
     function signIn(){
-      if (!AUTH.pca) return;
+      const pca = AUTH.pca;
+      if (!pca) return;
       const R = runOf(current.id, 'live');
       setHop(R, 'entra', 'Waiting for you to sign in to Microsoft in the pop-up window…');
-      AUTH.pca.loginPopup({scopes: [], redirectUri: REDIRECT, prompt: 'select_account'})
-        .then(r => { AUTH.account = r.account; AUTH.pca.setActiveAccount(r.account); AUTH.error = ''; setHop(R, 'page', `Signed in as ${r.account.username}. No permission to read data has been asked for yet.`); })
-        .catch(e => { AUTH.error = authText(e); setHop(R, 'page', 'Not signed in.'); })
+      // If the tenant or app ID is changed (or you sign out) while the pop-up is open, AUTH.pca is no longer this
+      // instance: its answer belongs to the old app, so it is dropped.
+      pca.loginPopup({scopes: [], redirectUri: REDIRECT, prompt: 'select_account'})
+        .then(r => {
+          if (AUTH.pca !== pca) { setHop(R, 'page', 'The tenant or app ID changed while the Microsoft window was open, so that sign-in was not used. Sign in again.'); return; }
+          AUTH.account = r.account; pca.setActiveAccount(r.account); AUTH.error = ''; setHop(R, 'page', `Signed in as ${r.account.username}. No permission to read data has been asked for yet.`);
+        })
+        .catch(e => { if (AUTH.pca !== pca) return; AUTH.error = authText(e); setHop(R, 'page', 'Not signed in.'); })
         .finally(refresh);
     }
-    async function signOut(){
+    // Forgets the sign-in: cancels live requests in flight, drops the account and the MSAL instance (so its memory
+    // cache can't be reached again; a fresh one is made for the next sign-in) and asks MSAL to clear its cache.
+    // Resolves to false when MSAL couldn't confirm the clear.
+    async function forget(){
       const pca = AUTH.pca;
-      AUTH.account = null; AUTH.granted = new Set();
-      try { if (pca) await pca.clearCache(); } catch (e) {}
+      AUTH.account = null; AUTH.granted = new Set(); AUTH.pca = null; AUTH.key = ''; AUTH.preparing = false;
+      for (const c of FLIGHTS) { try { c.abort(); } catch (e) {} }
+      FLIGHTS.clear();
+      try { if (pca) await pca.clearCache(); } catch (e) { return false; }
+      return true;
+    }
+    async function signOut(){
+      const cleared = await forget();
       for (const [k, R] of RUNS) if (R.mode === 'live') RUNS.delete(k);
       const R = current ? runOf(current.id, 'live') : null;
-      if (R) setHop(R, 'page', 'Signed out. MGC has forgotten your access token and your results. You may still be signed in to Microsoft in this browser.');
+      if (R) setHop(R, 'page', cleared ? 'Signed out. MGC has forgotten your access token and your results. You may still be signed in to Microsoft in this browser.'
+        : 'Signed out, and MGC has forgotten your results. The sign-in library didn’t confirm that it cleared its memory, so close this tab to be sure. You may still be signed in to Microsoft in this browser.');
       refresh();
     }
     // Every live request: the runner has already checked it with the guard. This is the only fetch() in the page.
     async function liveSend(req){
+      const pca = AUTH.pca;
+      if (!pca || !AUTH.account) throw new Error('You are signed out, so nothing was sent. Sign in, then run the step again.');
       let result;
-      try { result = await AUTH.pca.acquireTokenSilent({scopes: req.scopes, account: AUTH.account}); }
+      try { result = await pca.acquireTokenSilent({scopes: req.scopes, account: AUTH.account}); }
       catch (e) { for (const s of req.scopes) AUTH.granted.delete(s); throw new Error(authText(e)); }
+      if (AUTH.pca !== pca) throw new Error('You signed out while the step was running, so nothing more was sent.');
       // A token carries every permission consented for the app, not only the one this step asked for. If any of them
       // could change data, MGC stops: being read-only must not depend on the guard alone.
       const writes = MGCGuard.writeScopesIn(result.scopes);
-      if (writes.length) throw new Error(`This app registration also has permissions that can change data (${writes.join(', ')}), so MGC stopped and sent nothing. MGC only runs with an app whose Microsoft Graph permissions are all read-only. Ask an admin to remove those permissions, or to register a separate app for MGC.`);
+      if (writes.length) {
+        await forget();   // don't keep a token that could change data: results so far stay on screen
+        throw new Error(`This app registration also has permissions that are not read-only (${writes.join(', ')}), so MGC stopped, sent nothing, forgot the token and signed you out. MGC only runs with an app whose Microsoft Graph permissions all end .Read or .Read.All. Ask an admin to remove those permissions, or to register a separate app for MGC.`);
+      }
+      const flight = new AbortController();
+      FLIGHTS.add(flight);
       const init = {method: req.method, headers: {Authorization: 'Bearer ' + result.accessToken}, credentials: 'omit', cache: 'no-store',
-                    redirect: 'manual', referrerPolicy: 'no-referrer', mode: 'cors'};
+                    redirect: 'manual', referrerPolicy: 'no-referrer', mode: 'cors', signal: flight.signal};
       if (req.body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(req.body); }
-      let res;
-      try { res = await fetch(req.url, init); }
-      catch (e) { throw new Error('MGC couldn’t reach Microsoft Graph. Check your connection. A browser extension or network filter may also be blocking it.'); }
-      // never followed: an answer that points somewhere else would leave Microsoft Graph
-      if (res.type === 'opaqueredirect') throw new Error('Microsoft Graph answered with a redirect to another address. MGC doesn’t follow redirects, so nothing more was requested.');
-      const ct = res.headers.get('content-type') || '';
-      const body = ct.includes('json') ? await res.json().catch(() => null) : await res.text();
-      return {status: res.status, headers: res.headers, body};
+      try {
+        let res;
+        try { res = await fetch(req.url, init); }
+        catch (e) {
+          if (flight.signal.aborted) throw new Error('You signed out, so this request was cancelled.');
+          throw new Error('MGC couldn’t reach Microsoft Graph. Check your connection. A browser extension or network filter may also be blocking it.');
+        }
+        // never followed: an answer that points somewhere else would leave Microsoft Graph
+        if (res.type === 'opaqueredirect') throw new Error('Microsoft Graph answered with a redirect to another address. MGC doesn’t follow redirects, so nothing more was requested.');
+        const ct = res.headers.get('content-type') || '';
+        const body = ct.includes('json') ? await res.json().catch(() => null) : await res.text();
+        return {status: res.status, headers: res.headers, body};
+      } finally { FLIGHTS.delete(flight); }
     }
 
     /* ---------------- running steps ---------------- */
@@ -181,7 +212,7 @@ const MGCLive = (() => {
         ss.state = res.refused ? 'blocked' : (res.errors.length && !ok) ? 'failed' : 'done';
         if (res.refused) ss.error = `Blocked by the read-only guard: ${res.refused} Nothing was sent.`;
         else if (ss.state === 'failed') ss.error = res.errors.join(' ');
-        setHop(R, 'page', ss.state === 'done' ? `Step ${i + 1} finished: ${ok} ${ok === 1 ? 'row' : 'rows'}${res.errors.length ? `, ${res.errors.length} problem(s)` : ''}.` : `Step ${i + 1} didn’t finish.`);
+        setHop(R, 'page', ss.state === 'done' ? `Step ${i + 1} finished: ${ok} ${ok === 1 ? 'row' : 'rows'}${res.errors.length ? `, ${res.errors.length} problem(s)` : ''}${res.truncated ? ', not everything was read' : ''}.` : `Step ${i + 1} didn’t finish.`);
       } catch (e) {
         ss.state = 'failed'; ss.error = msgOf(e);
         setHop(R, 'page', `Step ${i + 1} failed.`);
@@ -203,7 +234,7 @@ const MGCLive = (() => {
           SEL.set(s.id, i); refresh();   // show each step on the right as it runs
           const st = await runOne(s, i, true, R), ss = stepOf(R, i);
           const rows = ss.result ? ss.result.rows.filter(r => !r._error).length : 0;
-          R.summary.push({i, label, state: st, why: st === 'done' ? `${rows} ${rows === 1 ? 'row' : 'rows'}${ss.result.errors.length ? `; ${ss.result.errors.length} problem(s), see the step` : ''}` : ss.error});
+          R.summary.push({i, label, state: st, why: st === 'done' ? `${rows} ${rows === 1 ? 'row' : 'rows'}${ss.result.errors.length ? `; ${ss.result.errors.length} problem(s), see the step` : ''}${ss.result.truncated ? '; not everything was read, see the step' : ''}` : ss.error});
           if (st === 'stopped') { paintSummary(); break; }
         }
         for (const k of lv.skip || []) R.summary.push({i, label, state: 'skipped', why: `${k.what}: ${k.why}`});
@@ -436,6 +467,8 @@ const MGCLive = (() => {
       sync();
       return h('div', {class: 'lsign'},
         h('div', {class: 'lform'}, h('label', {for: 'liveTenant'}, 'Tenant'), t, h('label', {for: 'liveClient'}, 'App (client) ID'), c),
+        h('p', {class: 'lnote'}, h('b', {}, 'Only use an app (client) ID that your own organisation’s admin gave you. '),
+          'An ID from anyone else, in a message or on a website, could belong to an app they control, and allowing it would give that app access to what you can see.'),
         hint, btn,
         h('details', {class: 'sm'}, h('summary', {}, 'How to register the app (an admin does this once)'),
           h('ol', {class: 'lhow'},
@@ -483,17 +516,24 @@ const MGCLive = (() => {
     }
     function consentCard(s, i, lv, ss){
       const cont = h('button', {class: 'pbtn solid', type: 'button', onclick: () => {
-        const R = runOf(s.id);
+        const R = runOf(s.id), pca = AUTH.pca;
+        // the guard checks the permission names again here, before Microsoft is asked for them
+        const bad = !pca || !AUTH.account ? 'You are signed out. Sign in first, under Where to run it on the left.' : MGCGuard.checkScopes(lv.scopes);
+        if (bad) { ss.consentError = bad; setHop(R, 'blocked', 'The permission wasn’t asked for.'); refresh(); return; }
         setHop(R, 'entra', 'Waiting for you in the Microsoft window…');
-        AUTH.pca.acquireTokenPopup({scopes: lv.scopes, account: AUTH.account, redirectUri: REDIRECT})
-          .then(() => { lv.scopes.forEach(x => AUTH.granted.add(x)); setHop(R, 'page', `Permission given: ${lv.scopes.join(', ')}.`); const f = ss.consentResolve; if (f) f(true); })
+        pca.acquireTokenPopup({scopes: lv.scopes, account: AUTH.account, redirectUri: REDIRECT})
+          .then(() => {
+            const f = ss.consentResolve;
+            if (AUTH.pca !== pca) { if (f) f(false); return; }   // signed out meanwhile
+            lv.scopes.forEach(x => AUTH.granted.add(x)); setHop(R, 'page', `Permission given: ${lv.scopes.join(', ')}.`); if (f) f(true);
+          })
           .catch(e => { ss.consentError = authText(e); setHop(R, 'page', 'The permission wasn’t given.'); refresh(); });
       }}, 'Continue to Microsoft');
       return h('div', {class: 'consent', role: 'group', 'aria-label': 'Permission needed'},
         h('h5', {}, 'Next, Microsoft will ask you to allow a permission'),
         h('p', {}, h('b', {}, lv.scopes.join(', ')), ' (delegated, read-only)'),
         h('p', {}, h('b', {}, 'Why this step needs it: '), lv.whyScope || ''),
-        h('p', {}, 'It is read-only and delegated: MGC can only see what your account can already see, and it can’t change anything. Microsoft shows the request in its own window. If your organisation needs an admin to approve it, Microsoft will say so there.'),
+        h('p', {}, 'It is read-only and delegated: MGC can only see what your account can already see, and it can’t change your files, labels, permissions or settings. Microsoft shows the request in its own window, with the name of the app. Check that it is the app your organisation registered for MGC. If your organisation needs an admin to approve it, Microsoft will say so there.'),
         ss.consentError ? h('p', {class: 'lerr', role: 'alert'}, ss.consentError) : null,
         h('div', {class: 'lbtns'}, cont, h('button', {class: 'pbtn', type: 'button', onclick: () => { const f = ss.consentResolve; if (f) f(false); }}, 'Cancel')));
     }
@@ -502,6 +542,8 @@ const MGCLive = (() => {
       out.push(h('div', {class: 'lcounts'}, res.counts.map(c => h('div', {class: 'tile'}, h('b', {}, String(c.value)), h('span', {}, c.label)))));
       if (res.empty) out.push(h('p', {class: 'lnote'}, res.empty));
       if (res.errors.length && ss.state === 'done') out.push(h('p', {class: 'lerr'}, `${res.errors.length} problem(s) on some items: `, res.errors.join(' ')));
+      if (res.truncated) out.push(h('p', {class: 'lerr'}, h('b', {}, 'Not everything was read. '),
+        `Microsoft Graph had more results than MGC reads in one run (${res.truncated} ${res.truncated === 1 ? 'request' : 'requests'} stopped at the page limit). The counts and the table cover only what was read, so don’t treat them as complete.`));
       const rows = res.rows;
       if (rows.length) {
         const cols = lv.columns;

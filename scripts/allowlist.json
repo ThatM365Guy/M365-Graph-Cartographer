@@ -8,7 +8,7 @@
     "Invoke-MgQuerySearch": {"call": "POST /search/query", "why": "Microsoft Search query. It only reads results."}
   },
   "uris": {
-    "/security/auditLog/queries": {"call": "POST /security/auditLog/queries", "why": "Creates an audit log search, which Purview runs in the background. The results are read with GET. It changes no tenant data."},
+    "/security/auditLog/queries": {"call": "POST /security/auditLog/queries", "runner": false, "why": "Creates an audit log search, which Purview runs in the background. The results are read with GET. It changes no tenant data. Scripts only: because it creates a search, the live runner in the page never sends it (runner: false)."},
     "/security/runHuntingQuery": {"call": "POST /security/runHuntingQuery", "why": "As Start-MgSecurityHuntingQuery."},
     "/extractSensitivityLabels": {"call": "POST /drives/{id}/items/{id}/extractSensitivityLabels", "why": "As Invoke-MgExtractDriveItemSensitivityLabel."},
     "/identity/conditionalAccess/evaluate": {"call": "POST /identity/conditionalAccess/evaluate", "why": "As Test-MgIdentityConditionalAccess."},

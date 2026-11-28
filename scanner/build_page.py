@@ -178,6 +178,8 @@ def post_patterns(allow: dict) -> list:
     The same rule as postRules() in web/live/guard.js."""
     out = []
     for v in (allow.get("uris") or {}).values():
+        if v.get("runner") is False:   # for the scenario scripts only: the page never sends it
+            continue
         m = re.match(r"^\s*([A-Z]+)\s+(/\S*)\s*$", str(v.get("call", "")))
         if m and m.group(1) == "POST":
             parts = ["[^/]+" if re.fullmatch(r"\{[^}]+\}", s) else re.escape(s) for s in m.group(2).split("/")]

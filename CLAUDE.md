@@ -35,7 +35,7 @@ vendor/msal-browser/5.29.1/   MSAL.js, pinned and built in (checksums.json; .git
 data/samples/<scenario-id>/   step-<n>.json: fictional responses for the Run page's sample data
 function_app/       Azure Function (Python v2 model): weekly timer + POST /api/scan -> $web static site
 .github/workflows/scan.yml   live host: weekly Actions run -> commit data + GitHub Pages
-scripts/scenarios/  one read-only PowerShell script per scenario (Phase 7); scripts/allowlist.json lists the read calls that use POST (shared with the live runner's guard)
+scripts/scenarios/  one read-only PowerShell script per scenario (Phase 7); scripts/allowlist.json lists the read calls that use POST (shared with the live runner's guard; an entry with `"runner": false` is for the scripts only, and the page never sends it)
 tests/              unittest + small CSDL fixtures (v1.xml, beta.xml, v1_later.xml); check_scripts.ps1 checks the scripts against the Graph PowerShell SDK; live_harness.js runs web/live under Node
 docs/live-runner.md how the live runner works, for users and admins (app registration, data flow, CSP, owner's test)
 ```

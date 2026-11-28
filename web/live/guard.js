@@ -25,10 +25,12 @@ const MGCGuard = (() => {
     const parts = m[2].split('/').map(seg => /^\{[^}]+\}$/.test(seg) ? SEGMENT :seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     return {method: m[1], rx: new RegExp('^' + parts.join('/') + '$')};
   }
-  // The allow list file: {"uris": {"<key>": {"call": "POST /path/{id}", ...}}}. Only POST entries count here.
+  // The allow list file: {"uris": {"<key>": {"call": "POST /path/{id}", ...}}}. Only POST entries count here, and an
+  // entry marked "runner": false is for the scenario scripts only (a POST that creates something, such as an audit search).
   function postRules(allow){
     const out = [];
     for (const v of Object.values((allow && allow.uris) || {})) {
+      if (v && v.runner === false) continue;   // on the scripts' list, but never sent from the browser
       const r = compile(v && v.call);
       if (r && r.method === 'POST') out.push(r);
     }
@@ -45,7 +47,7 @@ const MGCGuard = (() => {
     if (!VERSIONS.includes(segs[1])) return {error: 'Only the v1.0 and beta versions of Microsoft Graph are allowed.'};
     const path = '/' + segs.slice(2).join('/');
     if (path === '/') return {error: 'The address has no Graph path.'};
-    return {version: segs[1], path, search: u.search};
+    return {version: segs[1], path, search: u.search, href: u.href};
   }
   const isReadScope = s => typeof s === 'string' && SCOPE_RX.test(s) && !WRITE_WORDS.test(s);
   function checkScopes(scopes){
@@ -93,7 +95,8 @@ const MGCGuard = (() => {
     }
     return '';
   }
-  /* req: {method, url, body, scopes}; allow: the parsed scripts/allowlist.json. Returns {ok: true} or {ok: false, reason}. */
+  /* req: {method, url, body, scopes}; allow: the parsed scripts/allowlist.json. Returns {ok: true, url} or
+     {ok: false, reason}. url is the address as the guard parsed it: the runner sends that, not the string it was given. */
   function check(req, allow){
     const no = reason => ({ok: false, reason});
     if (!req || typeof req !== 'object') return no('There is no request to check.');
@@ -108,15 +111,15 @@ const MGCGuard = (() => {
     if (method === 'GET') {
       if (req.body !== undefined) return no('A GET request cannot have a body.');
       if (p.path.split('/').includes('$batch')) return no('A batch must be sent with POST.');
-      return {ok: true};
+      return {ok: true, url: p.href};
     }
     if (method === 'POST') {
       if (p.path === '/$batch') {
         if (p.search) return no('A batch address cannot have a query string.');
         const err = checkBatch(req.body, p.version);
-        return err ? no(err) : {ok: true};
+        return err ? no(err) : {ok: true, url: p.href};
       }
-      if (postRules(allow).some(r => r.rx.test(p.path))) return {ok: true};
+      if (postRules(allow).some(r => r.rx.test(p.path))) return {ok: true, url: p.href};
       return no(`POST ${p.path} is not on the read-only allow list. MGC only sends requests that read data.`);
     }
     return no(`A ${method} request can change data. MGC only sends requests that read data.`);
