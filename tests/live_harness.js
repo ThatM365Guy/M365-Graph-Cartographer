@@ -108,6 +108,31 @@ async function task(t){
                          columns: [{label: 'x', from: 'h'}]}, {});
       return {sent: n, statuses: log.map(e => e.status)};
     }
+    case 'truncation': {   // the page cap is reached while Graph still has more: the result says so
+      const mk = () => R.create({allow, sleep: async () => {}, send: async req => reply(200, {value: [{id: 'a'}], '@odata.nextLink': GRAPH + '/v1.0/sites?search=x&$skiptoken=n'})});
+      const step = pages => ({scopes: ['Sites.Read.All'], calls: [{method: 'GET', url: '/v1.0/sites?search=x', rows: 'value', as: 'site', pages}], columns: [{label: 'Id', from: 'site.id'}]});
+      const cut = await mk().runStep(step(2), {});
+      const whole = await R.create({allow, sleep: async () => {}, send: async () => reply(200, {value: [{id: 'a'}]})}).runStep(step(2), {});
+      return {cut: cut.truncated, rows: cut.rows.length, whole: whole.truncated};
+    }
+    case 'batchPageFails': {   // a batched item's second page fails: its first page is kept and the gap is reported
+      const eng = R.create({allow, sleep: async () => {}, send: async req => {
+        if (req.method === 'POST') return reply(200, {responses: req.body.requests.map(r => ({id: r.id, status: 200, body: {value: [{id: 'p' + r.id}], '@odata.nextLink': GRAPH + '/v1.0/drives/d' + r.id + '/root/permissions?$skiptoken=2'}}))});
+        return reply(403, {error: {code: 'accessDenied', message: 'no'}});
+      }});
+      const carried = [{key: 'a', value: {id: 'd0'}}, {key: 'b', value: {id: 'd1'}}];
+      const res = await eng.runStep({scopes: ['Files.Read.All'], from: {carry: 'drives', as: 'drive'},
+        calls: [{method: 'GET', url: '/v1.0/drives/{drive.id}/root/permissions', rows: 'value', as: 'perm', batch: true, pages: 3}],
+        columns: [{label: 'Id', from: 'perm.id'}]}, {carried});
+      return {rows: res.rows.length, errors: res.errors};
+    }
+    case 'sentUrl': {   // the runner sends the address as the guard parsed it
+      const sent = [];
+      const eng = R.create({allow, sleep: async () => {}, send: async req => { sent.push(req.url); return reply(200, {value: []}); }});
+      await eng.request({method: 'GET', url: GRAPH + '/v1.0/x/../sites?search=a b', scopes: ['Sites.Read.All']});
+      return sent;
+    }
+    case 'fillBody': return t.inputs.map(input => R.fillBody(t.body, {input, site: {webUrl: 'https://x.example/sites/a"b'}}));
     case 'csv': return {out: R.toCsv(t.columns, t.rows), parsed: R.parseCsv(t.text)};
     default: throw new Error('unknown task ' + t.kind);
   }

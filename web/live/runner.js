@@ -61,12 +61,17 @@ const MGCRunner = (() => {
     });
   }
   // The same placeholders inside the string values of a JSON body (no encoding: the body is sent as JSON).
+  // A placeholder inside a quoted term (path:"{site.webUrl}") loses any quotes, so its value can't close the term
+  // early. One outside quotes ({input}, the person's own words or KQL) keeps its quotes, so a phrase search stays a
+  // phrase search, unless they are unbalanced and would swallow the rest of the query.
   function fillBody(tpl, ctx){
     if (tpl === undefined || tpl === null) return undefined;
-    if (typeof tpl === 'string') return tpl.replace(/\{([A-Za-z0-9_.]+)\}/g, (m, p) => {
+    if (typeof tpl === 'string') return tpl.replace(/\{([A-Za-z0-9_.]+)\}/g, (m, p, at) => {
       const v = get(ctx, p);
       if (v === undefined || v === null || typeof v === 'object') throw new Error(`No value for {${p}} in the request body.`);
-      return String(v).replace(/"/g, '');   // keeps a value from closing a quoted KQL term early
+      const s = String(v), quotes = x => (x.match(/"/g) || []).length;
+      const inside = quotes(tpl.slice(0, at)) % 2 === 1;
+      return inside || quotes(s) % 2 === 1 ? s.replace(/"/g, '') : s;
     });
     if (Array.isArray(tpl)) return tpl.map(x => fillBody(x, ctx));
     if (typeof tpl === 'object') { const o = {}; for (const k of Object.keys(tpl)) o[k] = fillBody(tpl[k], ctx); return o; }
@@ -90,11 +95,11 @@ const MGCRunner = (() => {
     const head = rows.shift() || [];
     return rows.filter(r => r.some(x => x !== '')).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])));
   }
-  // A cell that starts with = + - @ (or a tab or return) could run as a formula in a spreadsheet: prefix a quote.
-  // A plain number such as -5 stays as it is.
+  // A cell that starts with = + - @ (after any spaces), or with a tab, return or line feed, could run as a formula
+  // in a spreadsheet: prefix a quote. A plain number such as -5 stays as it is.
   function csvCell(v){
     let s = text(v);
-    if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+    if ((/^\s*[=+\-@]/.test(s) || /^[\t\r\n]/.test(s)) && !/^[-+]?\d+(\.\d+)?$/.test(s)) s = "'" + s;
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function toCsv(columns, rows){
@@ -147,7 +152,7 @@ const MGCRunner = (() => {
       401: 'Your sign-in has expired or is not valid. Sign in again, then run the step again.',
       403: 'Microsoft Graph refused: your account does not have access to this.',
       404: 'Microsoft Graph could not find it. It may have been deleted, or you may not be able to see it.',
-      423: 'The file is locked, so its labels could not be read.',
+      423: 'It is locked, so it could not be read.',
       429: 'Microsoft Graph is busy and asked MGC to slow down. Wait a minute, then run the step again.',
       503: 'Microsoft Graph is busy or unavailable. Wait a minute, then run the step again.',
       504: 'Microsoft Graph took too long to answer. Wait a minute, then run the step again.'
@@ -173,11 +178,12 @@ const MGCRunner = (() => {
         onStatus({hop: 'blocked', text: 'The read-only guard blocked a request. Nothing was sent.'});
         throw new Refused(verdict.reason);
       }
+      const sent = {...req, url: verdict.url || req.url};   // the address exactly as the guard parsed and allowed it
       for (let attempt = 1; ; attempt++) {
         const t0 = now();
         onStatus({hop: 'graph', text: label});
         let res;
-        try { res = await send(req); }
+        try { res = await send(sent); }
         catch (e) {
           onLog({seq: nextSeq(), at: t0, method: req.method, url: req.url, status: 'failed', ms: now() - t0, note: String(e && e.message || e)});
           throw e;
@@ -244,9 +250,10 @@ const MGCRunner = (() => {
     }
 
     // GET with @odata.nextLink paging (call.pages caps it), or POST /search/query paging by from/size.
+    // truncated: the cap was reached while Graph still had more.
     async function fetchAll(call, url, body, scopes, what){
       const rows = []; const raw = [];
-      let pageUrl = url, pageBody = body, page = 1;
+      let pageUrl = url, pageBody = body, page = 1, truncated = false;
       const max = call.pages || 1;
       while (true) {
         const res = await request({method: call.method, url: pageUrl, body: pageBody, scopes},
@@ -254,26 +261,27 @@ const MGCRunner = (() => {
         raw.push({url: pageUrl, status: res.status, body: res.body});
         if (res.status < 200 || res.status > 299) return {rows, raw, fail: res};
         rows.push(...rowsOf(call, res.body));
-        if (page >= max) break;
+        let next = null;
         if (call.pageBy === 'search') {
           const more = get(res.body, 'value[].hitsContainers[].moreResultsAvailable');
-          if (!(Array.isArray(more) ? more.includes(true) : more)) break;
+          if (Array.isArray(more) ? more.includes(true) : more) next = 'search';
+        } else next = (res.body && typeof res.body === 'object' && res.body['@odata.nextLink']) || null;
+        if (!next) break;
+        if (page >= max) { truncated = true; break; }   // Graph has more than MGC reads: the step says so
+        if (next === 'search') {
           pageBody = JSON.parse(JSON.stringify(pageBody));
           for (const r of pageBody.requests) r.from = (r.from || 0) + (r.size || 25);
-        } else {
-          const next = res.body && res.body['@odata.nextLink'];
-          if (!next) break;
-          pageUrl = next;   // checked by the guard like any other address
-        }
+        } else pageUrl = next;   // checked by the guard like any other address
         page++;
       }
-      return {rows, raw};
+      return {rows, raw, truncated};
     }
 
     /* Runs one step. live: the step's live block; input: the step's input value (if it has one); carried: the ticked
-       items from an earlier step; scopes come from live.scopes. Returns {rows, counts, raw, carry, errors, refused}. */
+       items from an earlier step; scopes come from live.scopes. Returns {rows, counts, raw, carry, errors, truncated, refused}. */
     async function runStep(live, {input, carried} = {}){
       const scopes = live.scopes, raw = [], errors = [];
+      let truncated = 0;   // requests that stopped at the page cap while Graph still had more
       let ctxs = [{input}];
       if (live.from) {
         ctxs = (carried || []).map(it => ({input, [live.from.as]: it.value}));
@@ -306,7 +314,10 @@ const MGCRunner = (() => {
                 if (nl && (call.pages || 1) > 1) {
                   const more = await fetchAll({...call, pages: (call.pages || 1) - 1}, nl, undefined, scopes, what);
                   raw.push(...more.raw); rows = rows.concat(more.rows);
-                }
+                  if (more.truncated) truncated++;
+                  // a later page that failed: keep what was read, and say that the rest is missing
+                  if (more.fail) errors.push(`${explain(more.fail.status, more.fail.body, live.notes)} Some results for one item are missing.`);
+                } else if (nl) truncated++;
                 if (!rows.length && call.keepEmpty) next.push({...c, [call.as]: null});
                 for (const row of rows) next.push({...c, [call.as]: row});
               } else {
@@ -331,6 +342,7 @@ const MGCRunner = (() => {
                 }
                 continue;
               }
+              if (got.truncated) truncated++;
               if (!got.rows.length && call.keepEmpty) next.push({...c, [call.as]: null});
               for (const row of got.rows) next.push({...c, [call.as]: row});
             }
@@ -342,7 +354,7 @@ const MGCRunner = (() => {
         throw e;
       }
       const rows = ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined));
-      return {rows, counts: counts(live, rows), raw, carry: carryItems(live, rows), errors: [...new Set(errors)]};
+      return {rows, counts: counts(live, rows), raw, carry: carryItems(live, rows), errors: [...new Set(errors)], truncated};
     }
     return {runStep, request};
   }

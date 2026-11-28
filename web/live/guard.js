@@ -11,8 +11,10 @@ const MGCGuard = (() => {
   const VERSIONS = ['v1.0', 'beta'];
   const MAX_BATCH = 20;   // Learn: JSON batch requests are limited to 20 individual requests
   const SCOPE_RX = /^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.Read(\.All)?$/;
-  // A name can end .Read and still sound like a write (Mail.ReadWrite.Read is no real permission, but the guard doesn't rely on that).
-  const WRITE_WORDS = /Write|Send|Manage|FullControl|Create|Delete|Update/i;
+  // A name can end .Read and still sound like a write (Mail.ReadWrite.Read is no real permission, but the guard doesn't
+  // rely on that). Whole words only, between dots or hyphens: RecordsManagement.Read.All and
+  // DeviceManagementManagedDevices.Read.All are real read-only permissions.
+  const WRITE_WORDS = /(^|[.-])(ReadWrite|Write|Send|Manage|FullControl|Create|Delete|Update)([.-]|$)/i;
   const OIDC = ['openid', 'profile', 'email', 'offline_access'];
   const BATCH_HEADERS = ['consistencylevel'];
   const BATCH_KEYS = ['id', 'method', 'url', 'headers', 'dependsOn'];   // exact names; anything else is refused
@@ -25,10 +27,12 @@ const MGCGuard = (() => {
     const parts = m[2].split('/').map(seg => /^\{[^}]+\}$/.test(seg) ? SEGMENT :seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     return {method: m[1], rx: new RegExp('^' + parts.join('/') + '$')};
   }
-  // The allow list file: {"uris": {"<key>": {"call": "POST /path/{id}", ...}}}. Only POST entries count here.
+  // The allow list file: {"uris": {"<key>": {"call": "POST /path/{id}", ...}}}. Only POST entries count here, and an
+  // entry marked "runner": false is for the scenario scripts only (a POST that creates something, such as an audit search).
   function postRules(allow){
     const out = [];
     for (const v of Object.values((allow && allow.uris) || {})) {
+      if (v && v.runner === false) continue;   // on the scripts' list, but never sent from the browser
       const r = compile(v && v.call);
       if (r && r.method === 'POST') out.push(r);
     }
@@ -45,7 +49,7 @@ const MGCGuard = (() => {
     if (!VERSIONS.includes(segs[1])) return {error: 'Only the v1.0 and beta versions of Microsoft Graph are allowed.'};
     const path = '/' + segs.slice(2).join('/');
     if (path === '/') return {error: 'The address has no Graph path.'};
-    return {version: segs[1], path, search: u.search};
+    return {version: segs[1], path, search: u.search, href: u.href};
   }
   const isReadScope = s => typeof s === 'string' && SCOPE_RX.test(s) && !WRITE_WORDS.test(s);
   function checkScopes(scopes){
@@ -86,14 +90,16 @@ const MGCGuard = (() => {
         return 'Requests inside a batch must use a relative Graph path, such as /sites.';
       }
       // checked as written, because Graph, not the browser, resolves the address of a request inside a batch
-      if (/(^|\/)\.\.?(\/|\?|$)|%2e|%2f|%5c|\s/i.test(url)) return 'A request inside a batch has dots, encoded slashes or spaces in its path, which aren’t allowed.';
+      // (dots and encoded slashes matter in the path only: a query value such as an encoded web address is fine)
+      if (/\s/.test(url) || /(^|\/)\.\.?(\/|$)|%2e|%2f|%5c/i.test(url.split(/[?#]/)[0])) return 'A request inside a batch has dots, encoded slashes or spaces in its path, which aren’t allowed.';
       const inner = parseGraphUrl(`https://${HOST}/${version}${url}`);
       if (inner.error) return inner.error;
       if (inner.path.split('/').includes('$batch')) return 'A batch cannot contain another batch.';
     }
     return '';
   }
-  /* req: {method, url, body, scopes}; allow: the parsed scripts/allowlist.json. Returns {ok: true} or {ok: false, reason}. */
+  /* req: {method, url, body, scopes}; allow: the parsed scripts/allowlist.json. Returns {ok: true, url} or
+     {ok: false, reason}. url is the address as the guard parsed it: the runner sends that, not the string it was given. */
   function check(req, allow){
     const no = reason => ({ok: false, reason});
     if (!req || typeof req !== 'object') return no('There is no request to check.');
@@ -108,15 +114,15 @@ const MGCGuard = (() => {
     if (method === 'GET') {
       if (req.body !== undefined) return no('A GET request cannot have a body.');
       if (p.path.split('/').includes('$batch')) return no('A batch must be sent with POST.');
-      return {ok: true};
+      return {ok: true, url: p.href};
     }
     if (method === 'POST') {
       if (p.path === '/$batch') {
         if (p.search) return no('A batch address cannot have a query string.');
         const err = checkBatch(req.body, p.version);
-        return err ? no(err) : {ok: true};
+        return err ? no(err) : {ok: true, url: p.href};
       }
-      if (postRules(allow).some(r => r.rx.test(p.path))) return {ok: true};
+      if (postRules(allow).some(r => r.rx.test(p.path))) return {ok: true, url: p.href};
       return no(`POST ${p.path} is not on the read-only allow list. MGC only sends requests that read data.`);
     }
     return no(`A ${method} request can change data. MGC only sends requests that read data.`);

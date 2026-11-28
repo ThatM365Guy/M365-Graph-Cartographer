@@ -2,6 +2,26 @@
 
 What changed in each release of M365 Graph Cartographer. Versions follow [semantic versioning](https://semver.org/); the number lives in `data/version.json`.
 
+## 1.0.1 (28 November 2026)
+
+Security review of the live runner (Preview). No bypass of the read-only guard, token leak or script injection was found; these are the hardening and wording fixes that came out of it.
+
+### Fixed
+
+- **Cut-off results are flagged.** When Microsoft Graph has more results than a step reads, or a later page fails, the step, the status line and the Run all summary now say that not everything was read.
+- **Sign out is thorough.** It cancels requests still in flight, drops the sign-in library's memory and says so if the clear can't be confirmed. If the app turns out to have a permission that isn't read-only, MGC now also forgets the token and signs you out.
+- **Whose app ID.** The sign-in form says to use only an app (client) ID from your own organisation's admin, and the permission step asks you to check the app name Microsoft shows.
+- **Plainer claims.** The explainer no longer says MGC "can't change anything": it says what it can't change, and that reading a file's labels can refresh the label details SharePoint keeps. The diagram says "read request", not "GET request", and the explainer mentions the refresh token and the sign-in library's session storage.
+- **Guard.** The audit log search, which creates a search, is no longer allowed from the page (the scripts still use it). The runner sends the address exactly as the guard parsed it, and permission names are checked again before Microsoft is asked for them.
+- **CSV export.** Cells that start with a line feed, or with spaces before `=`, `+`, `-` or `@`, are now neutralised too.
+- A sign-in that finishes after the tenant or app ID was changed is no longer used.
+- **The map starts when browser storage is blocked.** In a sandboxed frame, or with site data turned off, the page failed to start. It now starts, and the runner simply doesn't remember the tenant and app ID.
+- **Read-only permissions with "Management" in the name** (such as RecordsManagement.Read.All) were treated as able to change data. The guard now looks for whole words.
+- **Quotes in your search words are kept** in the sensitive-files step, so a phrase search stays a phrase search.
+- **A step with nothing to read is not a failure.** If nothing is ticked in the step before, the step is marked skipped and says why, before any permission is asked for. A step that fails no longer leaves its last results on screen, and Run all doesn't run later steps on them.
+- If the sign-in library can't start, the form says so once and waits for you to change a value.
+- The app registration how-to lists the permissions of the scenario you are running. The sign-in return page is titled for M365 Graph Cartographer, and the Run page explains when the site address differs only in capital letters.
+
 ## 1.0.0 (28 November 2026)
 
 The first stable release. The map covers every Microsoft Graph v1.0 entity type, with 30 scenarios, a read-only script for each one, and the live read-only runner piloted on one scenario. Links and addresses from earlier versions still work.

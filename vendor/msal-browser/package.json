@@ -1,0 +1,9 @@
+{
+  "name": "mgc-vendored-msal",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Not installed or built. It names the MSAL version vendored in ./5.29.1 (see checksums.json there) so GitHub's dependency graph and Dependabot alerts can see it. Keep it equal to MSAL_VERSION in scanner/build_page.py; a test checks.",
+  "dependencies": {
+    "@azure/msal-browser": "5.29.1"
+  }
+}

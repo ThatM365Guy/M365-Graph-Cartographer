@@ -511,17 +511,20 @@ dl.gl dd{margin:0}
    <li>No AI model is involved. MGC sends no analytics and no telemetry.</li>
    <li>Results stay in this tab’s memory. Signing out or closing the tab deletes them. Export CSV saves a file on your computer, and only when you press it.</li>
    <li>Your browser remembers your tenant and the app (client) ID, so you don’t have to type them again. MGC never stores your access token.</li>
+   <li>Microsoft’s sign-in library, built into the page, holds the access token and a refresh token in this tab’s memory. While a sign-in window is open it also keeps short-lived sign-in details, not tokens, in this tab’s session storage.</li>
   </ul>
   <h3>What MGC can and can’t do</h3>
   <ul>
    <li>It can read, with delegated permissions, what your account can already see. Nothing more.</li>
-   <li>It can’t change, create or delete anything. A read-only guard checks every request before it is sent and blocks anything that could change data.</li>
+   <li>It can’t change your files, labels, permissions or settings. A read-only guard checks every request before it is sent and blocks anything that isn’t a read.</li>
+   <li>One read has a side effect: when a step reads the labels on a file, SharePoint may refresh the label details it keeps for that file. The file and its label stay as they are.</li>
+   <li>If Microsoft Graph has more results than MGC reads in one run, the step says so. A step never shows a cut-off list as complete.</li>
    <li>It never uses application permissions, so it can’t reach data your account can’t.</li>
   </ul>
   <h3>One step, from Run to results</h3>
   <svg class="df" id="df-sequence" viewBox="0 0 640 372" role="img" aria-labelledby="dfSeqT dfSeqD">
    <title id="dfSeqT">One step, from Run to results</title>
-   <desc id="dfSeqD">You press Run on a step. The MGC page, in your browser, signs you in with Microsoft Entra and asks for that step's read-only permission. Entra returns an access token, which is kept in this tab's memory only. The read-only guard checks the address, method and permission. The page sends a GET request with the token to Microsoft Graph in your tenant. Graph returns results: only what you can already see. The page shows you a table, counts and raw JSON. GitHub Pages only served the page and never sees your token or your results. No AI model is involved.</desc>
+   <desc id="dfSeqD">You press Run on a step. The MGC page, in your browser, signs you in with Microsoft Entra and asks for that step's read-only permission. Entra returns an access token, which is kept in this tab's memory only. The read-only guard checks the address, method and permission. The page sends a read request with the token to Microsoft Graph in your tenant. Graph returns results: only what you can already see. The page shows you a table, counts and raw JSON. GitHub Pages only served the page and never sees your token or your results. No AI model is involved.</desc>
    <rect class="bx" x="10" y="8" width="100" height="40" rx="6"/><text class="b" x="60" y="33" text-anchor="middle">You</text>
    <rect class="bx" x="160" y="8" width="140" height="40" rx="6"/><text class="b" x="230" y="25" text-anchor="middle">MGC page</text><text class="s" x="230" y="40" text-anchor="middle">(your browser)</text>
    <rect class="bx" x="345" y="8" width="150" height="40" rx="6"/><text class="b" x="420" y="25" text-anchor="middle">Microsoft Entra</text><text class="s" x="420" y="40" text-anchor="middle">sign-in</text>
@@ -531,7 +534,7 @@ dl.gl dd{margin:0}
    <path class="ar" d="M230 128H416"/><text x="325" y="108" text-anchor="middle">Sign in and ask for this</text><text x="325" y="121" text-anchor="middle">step’s read-only permission</text>
    <path class="ar ret" d="M420 170H234"/><text x="325" y="150" text-anchor="middle">Access token, kept in this</text><text x="325" y="163" text-anchor="middle">tab’s memory only</text>
    <rect class="bx" x="140" y="186" width="180" height="38" rx="6"/><text class="sm" x="230" y="201" text-anchor="middle">Read-only guard checks the</text><text class="sm" x="230" y="216" text-anchor="middle">address, method and permission</text>
-   <path class="ar" d="M230 258H566"/><text x="400" y="250" text-anchor="middle">GET request with the token</text>
+   <path class="ar" d="M230 258H566"/><text x="400" y="250" text-anchor="middle">Read request with the token</text>
    <path class="ar ret" d="M570 298H234"/><text x="400" y="290" text-anchor="middle">Results: only what you can already see</text>
    <path class="ar" d="M230 338H64"/><text x="145" y="330" text-anchor="middle">Table, counts and raw JSON</text>
   </svg>
@@ -562,7 +565,7 @@ dl.gl dd{margin:0}
    <dt>Application permission</dt><dd>The app acts as itself, with no one signed in, across the whole tenant. MGC never uses these.</dd>
    <dt>Consent</dt><dd>Your approval, or an admin’s, for the app to use a permission. Microsoft asks for it in its own window.</dd>
    <dt>Access token</dt><dd>A short-lived pass from Microsoft that lets this page call Microsoft Graph as you. MGC keeps it in this tab’s memory only.</dd>
-   <dt>Read-only</dt><dd>A request that only reads data. MGC sends GET requests, plus a few searches and checks that use POST but change nothing.</dd>
+   <dt>Read-only</dt><dd>A request that only reads data. MGC sends GET requests, plus a search and a label check that use POST. Neither changes your files, labels, permissions or settings.</dd>
   </dl>
   <p class="afoot">More detail, including how to register the app: <a href="https://github.com/ThatM365Guy/M365-Graph-Cartographer/blob/main/docs/live-runner.md" target="_blank" rel="noopener noreferrer">How the live runner works</a>.</p>
   <p class="afoot" id="lxDone" hidden>You’ve already confirmed this for this session.</p>

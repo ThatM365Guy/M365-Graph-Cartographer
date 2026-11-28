@@ -26,7 +26,7 @@ sequenceDiagram
     Page->>Entra: Sign in and ask for this step's read-only permission
     Entra-->>Page: Access token, kept in this tab's memory only
     Note over Page: Read-only guard checks the address, method and permission
-    Page->>Graph: GET request with the token
+    Page->>Graph: Read request with the token
     Graph-->>Page: Results: only what you can already see
     Page-->>You: Table, counts and raw JSON
 ```
@@ -100,7 +100,8 @@ One function (`web/live/guard.js`) checks every request before it is sent, in sa
 
 - only `https://graph.microsoft.com/v1.0/…` or `/beta/…` (the address is parsed first, so `..` tricks and look-alike hosts fail)
 - `GET` with no body
-- `POST` to a path on the read-only allow list, `scripts/allowlist.json`. The scenario scripts use the same file, so the two can't drift apart.
+- `POST` to a path on the read-only allow list, `scripts/allowlist.json`. The scenario scripts use the same file, so the two can't drift apart. An entry marked `"runner": false` is for the scripts only: the page never sends it. Today that is the audit log search (`POST /security/auditLog/queries`), because it creates a search.
+- one read has a side effect: reading a file's labels (`extractSensitivityLabels`) can refresh the label details SharePoint keeps for the file. The file and its label stay as they are, and the explainer says so.
 - `POST /$batch` only when every request inside it is a `GET` to a relative Graph path, with no body and at most 20 requests
 - only permissions whose names end `.Read` or `.Read.All`
 
@@ -115,7 +116,9 @@ Sign-in itself goes through MSAL (below), which also asks for `openid`, `profile
 - **Memory only.** MSAL uses its memory cache, so access and refresh tokens are gone when you sign out or close the tab. MSAL keeps its short-lived sign-in state (such as the PKCE values for a pop-up in progress, not tokens) in the tab's session storage, as it always does.
 - **No telemetry.** MSAL's server telemetry is off and its logger discards everything. Like every MSAL app, it tells Microsoft sign-in its library name and version when it signs you in.
 - **Permissions one step at a time.** Before a step that needs a permission you haven't given in this session, the Run page says which permission, why the step needs it, and that it is delegated and read-only. Then Microsoft asks you in its own window.
-- **Sign out** forgets the token and the results in MGC. You may still be signed in to Microsoft in the browser.
+- **Sign out** forgets the token and the results in MGC: it cancels any request still in flight, drops the MSAL instance and asks MSAL to clear its cache (if MSAL can't confirm that, the page says so and asks you to close the tab). You may still be signed in to Microsoft in the browser.
+- **Whose app (client) ID.** The page accepts any client ID, so it says to use only one from your own organisation's admin. Anyone can register an app that lists this site's `auth.html`; allowing such an app would give its owner access to what you can see. The consent step asks you to check the app name Microsoft shows.
+- **If results are cut off.** Each call reads a limited number of pages. When Graph has more, or a later page fails, the step, the status line and the Run all summary say that not everything was read.
 - The browser keeps three values: `mgc-live-tenant` and `mgc-live-client` (localStorage), and `mgc-live-understood`, the "I understand" tick (sessionStorage, this tab's session only).
 
 ## Where it works
@@ -169,7 +172,8 @@ So the risk would need two things together: a **second** Pages site on the same 
 | Sign-in expired | Sign out, sign in again, then run the step. |
 | Needs admin approval | Ask an admin to grant admin consent on the app registration. |
 | Pop-up blocked | Allow pop-ups for the site, then try again. |
-| The app has a permission that can change data | MGC stops and sends nothing. Remove that permission, or register a separate app for MGC. |
+| The app has a permission that isn't read-only | MGC stops, sends nothing, forgets the token and signs you out. Remove that permission, or register a separate app for MGC. |
+| Graph has more results than MGC reads | The step shows "Not everything was read" and the counts cover only what was read. |
 | Graph answers with a redirect | MGC doesn't follow it and says so. |
 | 423 on step 4 | The file is locked (for example double key encryption), so its labels couldn't be read. |
 
