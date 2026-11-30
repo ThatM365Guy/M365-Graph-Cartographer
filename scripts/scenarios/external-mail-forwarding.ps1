@@ -15,7 +15,7 @@ Entra roles: Security Reader for alerts and hunting. Global Reader covers the re
 Licence: Exchange Online. Defender XDR for alerts and hunting.
 
 What it doesn't do:
-- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): runHuntingQuery (step 5)..
+- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): runHuntingQuery (step 5).
 - It does not read mailbox forwarding (ForwardingSmtpAddress), the outbound spam policy, remote domains or transport rules: those are in Exchange Online PowerShell only (step 3).
 - It does not remove rules.
 - With delegated access Graph returns another user's mailbox data only if you can open that mailbox; otherwise run it app-only (application permission MailboxSettings.Read) with -UseExistingConnection.

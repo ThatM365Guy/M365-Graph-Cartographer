@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-#Requires -Modules Microsoft.Graph.Authentication, Microsoft.Graph.Files, Microsoft.Graph.Sites
+#Requires -Modules Microsoft.Graph.Authentication, Microsoft.Graph.Sites
 <#
 .SYNOPSIS
 "Anyone" and organisation-wide sharing link audit (read-only example).
@@ -15,8 +15,9 @@ Entra roles: SharePoint Administrator or Global Reader for tenant settings; Audi
 Licence: None stated for the Graph calls; Purview Audit for the audit search.
 
 What it doesn't do:
-- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): auditLog/queries (step 5)..
+- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): auditLog/queries (step 5).
 - It does not remove links or change sharing settings.
+- Step 4 keeps anyone and organisation links (not existingAccess or specific-people links) and grants to Everyone or Everyone except external users, matched by loginName (the display name only when a grant has no loginName). Its CSV says why in the Reason column and who in GrantedTo.
 - It does not export sharing link URLs.
 - It reads audit records with AuditLogsQuery.Read.All; Learn lists narrower workload permissions.
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.
@@ -55,7 +56,7 @@ Upper limit on audit records read. Default 1000.
 
 .NOTES
 Microsoft Graph PowerShell SDK v2 on PowerShell 7. Install the modules listed in #Requires first, for example:
-Install-Module Microsoft.Graph.Authentication, Microsoft.Graph.Files, Microsoft.Graph.Sites -Scope CurrentUser
+Install-Module Microsoft.Graph.Authentication, Microsoft.Graph.Sites -Scope CurrentUser
 Written for M365 Graph Cartographer (MGC). Every call matches a step of the scenario on the live site.
 
 .LINK
@@ -215,6 +216,51 @@ function Get-NamedSite {
     }
 }
 
+function Test-BroadPermission {
+    # Says why a permission (raw JSON from GET .../permissions) opens an item to the whole organisation or to anyone, or returns nothing.
+    # Links count when their scope is anonymous or organization (existingAccess and users links don't widen access).
+    # Grants count when an identity's loginName is Everyone except external users (spo-grid-all-users) or Everyone (c:0(.s|true).
+    # Display names are a fallback, used only when no identity in the grant has a loginName (Graph often sends a user with
+    # no loginName next to a siteUser with one, so a person called "Everyone ..." isn't flagged).
+    param($Permission)
+    $reasons = [System.Collections.Generic.List[string]]::new()
+    switch ("$(Get-Field (Get-Field $Permission 'link') 'scope')") {
+        'anonymous' { $reasons.Add('Anyone link') }
+        'organization' { $reasons.Add('Organisation link') }
+    }
+    foreach ($set in @(Get-Field $Permission 'grantedToV2') + @(Get-Field $Permission 'grantedToIdentitiesV2')) {
+        if ($null -eq $set) { continue }
+        $identities = @(foreach ($kind in @('siteUser', 'user', 'group', 'siteGroup')) { Get-Field $set $kind })
+        $logins = @($identities | ForEach-Object { "$(Get-Field $_ 'loginName')" } | Where-Object { $_ })
+        $found = if ($logins.Count) {
+            foreach ($login in $logins) {
+                if ($login -match 'spo-grid-all-users') { 'Everyone except external users' }
+                elseif ($login -eq 'c:0(.s|true') { 'Everyone' }
+            }
+        } else {
+            foreach ($name in @($identities | ForEach-Object { "$(Get-Field $_ 'displayName')" })) {
+                if ($name -like 'Everyone*') { "$name (display name only, no loginName)" }
+            }
+        }
+        foreach ($why in @($found)) { if ($why -and -not $reasons.Contains($why)) { $reasons.Add($why) } }
+    }
+    if ($reasons.Count) { $reasons -join '; ' }
+}
+
+function Get-GrantedTo {
+    # The names a permission is granted to (grantedToV2 and grantedToIdentitiesV2), for the CSV.
+    param($Permission)
+    $names = [System.Collections.Generic.List[string]]::new()
+    foreach ($set in @(Get-Field $Permission 'grantedToV2') + @(Get-Field $Permission 'grantedToIdentitiesV2')) {
+        if ($null -eq $set) { continue }
+        foreach ($kind in @('siteUser', 'user', 'group', 'siteGroup')) {
+            $n = "$(Get-Field (Get-Field $set $kind) 'displayName')"
+            if ($n -and -not $names.Contains($n)) { $names.Add($n) }
+        }
+    }
+    $names -join ';'
+}
+
 function Get-AuditRecord {
     # Creates an audit log search (read-only, uses POST), waits for it, then reads the records with GET.
     param([Parameter(Mandatory)][hashtable]$Body, [int]$WaitMinutes = 30, [int]$MaxRecords = 1000)
@@ -266,12 +312,18 @@ $flagged = @(Invoke-ReadStep '3-shared-items' {
     }
 })
 
-# Step 4: GET /drives/{id}/items/{id}/permissions (keep anyone and organisation-wide links)
-$null = Invoke-ReadStep '4-broad-links' {
+# Step 4: GET /drives/{id}/items/{id}/permissions (keep anyone and organisation links, and grants to Everyone or Everyone except external users)
+$null = Invoke-ReadStep '4-broad-access' {
     foreach ($i in $flagged) {
-        Get-MgDriveItemPermission -DriveId $i.DriveId -DriveItemId $i.ItemId -All | Where-Object { $_.Link.Scope -in @('anonymous', 'organization') } |
-            Select-Object @{n = 'Site'; e = { $i.Site } }, @{n = 'Item'; e = { $i.Name } }, @{n = 'LinkScope'; e = { $_.Link.Scope } }, @{n = 'LinkType'; e = { $_.Link.Type } },
-                @{n = 'Roles'; e = { ($_.Roles) -join ';' } }, ExpirationDateTime, HasPassword
+        # Raw JSON, so Test-BroadPermission sees loginName on every identity (siteUser, user, group, siteGroup).
+        foreach ($p in Get-GraphCollection -Uri "$graph/v1.0/drives/$($i.DriveId)/items/$($i.ItemId)/permissions") {
+            $reason = Test-BroadPermission $p
+            if ($reason) {
+                $link = Get-Field $p 'link'
+                [pscustomobject]@{ Site = $i.Site; Item = $i.Name; Reason = $reason; GrantedTo = Get-GrantedTo $p; LinkScope = Get-Field $link 'scope'; LinkType = Get-Field $link 'type'
+                    Roles = (@(Get-Field $p 'roles') -join ';'); ExpirationDateTime = Get-Field $p 'expirationDateTime'; HasPassword = Get-Field $p 'hasPassword' }
+            }
+        }
     }
 }
 

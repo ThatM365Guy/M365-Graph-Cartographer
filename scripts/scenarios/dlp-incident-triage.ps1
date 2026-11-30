@@ -15,7 +15,7 @@ Entra roles: Security Reader for alerts; Audit Reader (Purview) for the audit se
 Licence: DLP alert investigation: Microsoft 365 or Office 365 E5/A5, E5 Compliance, or E5 Information Protection and Governance. Audit (Standard) covers 180 days.
 
 What it doesn't do:
-- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): auditLog/queries (step 2) and extractSensitivityLabels (step 7)..
+- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): auditLog/queries (step 2) and extractSensitivityLabels (step 7).
 - It reads audit records with AuditLogsQuery.Read.All, which covers SharePoint, Exchange and endpoint records; Learn lists narrower workload permissions.
 - Steps 4, 5 and 7 run only with -DriveId/-ItemId or -MessageId; step 6 only with -SenderAddress (message trace covers at most 10 days per query).
 - Step 8 reads the beta sensitive types list, which Learn doesn't document; it may fail.

@@ -15,7 +15,7 @@ Entra roles: Global Reader, Security Reader or Conditional Access Administrator;
 Licence: Entra ID P1.
 
 What it doesn't do:
-- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): conditionalAccess/evaluate (step 4, What If)..
+- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): conditionalAccess/evaluate (step 4, What If).
 - It does not create, change or switch on any policy.
 - Step 4 runs only when you pass -WhatIfUserId; conditions you don't set don't match (Learn).
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.

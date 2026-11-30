@@ -15,7 +15,7 @@ Entra roles: Security Reader covers incidents, alerts, risky users and hunting; 
 Licence: Microsoft Defender XDR. Entra ID P2 for risky users. Entra ID P1 for sign-in logs.
 
 What it doesn't do:
-- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): runHuntingQuery (step 7)..
+- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): runHuntingQuery (step 7).
 - It does not confirm the user compromised (step 3) or revoke sessions (step 8): those steps changes data, so this script leaves it out. It reads the user's risk state instead.
 - With delegated access Graph returns another user's mailbox data only if you can open that mailbox; otherwise run it app-only (application permission MailboxSettings.Read) with -UseExistingConnection.
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.

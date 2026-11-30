@@ -18,6 +18,7 @@ What it doesn't do:
 - It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): search/query (step 3).
 - It does not apply sensitivity labels (step 4) or change sharing: those changes data, so this script leaves it out.
 - It does not export sharing link URLs.
+- Step 2 keeps anyone and organisation links (not existingAccess or specific-people links) and grants to Everyone or Everyone except external users, matched by loginName (the display name only when a grant has no loginName). Its CSV says why in the Reason column and who in GrantedTo.
 - Step 2 checks only the top-level items in each site's default library, not subfolders or other libraries. 0 rows doesn't mean a site isn't overshared.
 - Step 3 runs only in a delegated session: with application permissions the search API also needs a region. With -SiteId it searches only those sites; without it, it searches everything the signed-in user can open.
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.
@@ -208,6 +209,51 @@ function Get-NamedSite {
     }
 }
 
+function Test-BroadPermission {
+    # Says why a permission (raw JSON from GET .../permissions) opens an item to the whole organisation or to anyone, or returns nothing.
+    # Links count when their scope is anonymous or organization (existingAccess and users links don't widen access).
+    # Grants count when an identity's loginName is Everyone except external users (spo-grid-all-users) or Everyone (c:0(.s|true).
+    # Display names are a fallback, used only when no identity in the grant has a loginName (Graph often sends a user with
+    # no loginName next to a siteUser with one, so a person called "Everyone ..." isn't flagged).
+    param($Permission)
+    $reasons = [System.Collections.Generic.List[string]]::new()
+    switch ("$(Get-Field (Get-Field $Permission 'link') 'scope')") {
+        'anonymous' { $reasons.Add('Anyone link') }
+        'organization' { $reasons.Add('Organisation link') }
+    }
+    foreach ($set in @(Get-Field $Permission 'grantedToV2') + @(Get-Field $Permission 'grantedToIdentitiesV2')) {
+        if ($null -eq $set) { continue }
+        $identities = @(foreach ($kind in @('siteUser', 'user', 'group', 'siteGroup')) { Get-Field $set $kind })
+        $logins = @($identities | ForEach-Object { "$(Get-Field $_ 'loginName')" } | Where-Object { $_ })
+        $found = if ($logins.Count) {
+            foreach ($login in $logins) {
+                if ($login -match 'spo-grid-all-users') { 'Everyone except external users' }
+                elseif ($login -eq 'c:0(.s|true') { 'Everyone' }
+            }
+        } else {
+            foreach ($name in @($identities | ForEach-Object { "$(Get-Field $_ 'displayName')" })) {
+                if ($name -like 'Everyone*') { "$name (display name only, no loginName)" }
+            }
+        }
+        foreach ($why in @($found)) { if ($why -and -not $reasons.Contains($why)) { $reasons.Add($why) } }
+    }
+    if ($reasons.Count) { $reasons -join '; ' }
+}
+
+function Get-GrantedTo {
+    # The names a permission is granted to (grantedToV2 and grantedToIdentitiesV2), for the CSV.
+    param($Permission)
+    $names = [System.Collections.Generic.List[string]]::new()
+    foreach ($set in @(Get-Field $Permission 'grantedToV2') + @(Get-Field $Permission 'grantedToIdentitiesV2')) {
+        if ($null -eq $set) { continue }
+        foreach ($kind in @('siteUser', 'user', 'group', 'siteGroup')) {
+            $n = "$(Get-Field (Get-Field $set $kind) 'displayName')"
+            if ($n -and -not $names.Contains($n)) { $names.Add($n) }
+        }
+    }
+    $names -join ';'
+}
+
 function Get-TargetSite {
     param([string[]]$SiteId)
     if ($SiteId) {
@@ -227,10 +273,13 @@ $null = Invoke-ReadStep '2-broad-permissions' {
     foreach ($s in $sites) {
         try { $drive = Get-MgSiteDefaultDrive -SiteId $s.Id } catch { Write-Verbose "$($s.WebUrl): no default library"; continue }
         foreach ($item in Get-MgDriveItemChild -DriveId $drive.Id -DriveItemId 'root' -Top $MaxItemsPerSite) {
-            foreach ($p in Get-MgDriveItemPermission -DriveId $drive.Id -DriveItemId $item.Id -All) {
-                if ($p.Link.Scope -in @('anonymous', 'organization') -or $p.GrantedToV2.SiteGroup.DisplayName -match 'Everyone') {
-                    [pscustomobject]@{ Site = $s.Name; Item = $item.Name; LinkScope = $p.Link.Scope; LinkType = $p.Link.Type; Roles = ($p.Roles -join ';')
-                        GrantedToGroup = $p.GrantedToV2.SiteGroup.DisplayName; Expires = $p.ExpirationDateTime }
+            # Raw JSON, so Test-BroadPermission sees loginName on every identity (siteUser, user, group, siteGroup).
+            foreach ($p in Get-GraphCollection -Uri "$graph/v1.0/drives/$($drive.Id)/items/$($item.Id)/permissions") {
+                $reason = Test-BroadPermission $p
+                if ($reason) {
+                    $link = Get-Field $p 'link'
+                    [pscustomobject]@{ Site = $s.Name; Item = $item.Name; Reason = $reason; GrantedTo = Get-GrantedTo $p; LinkScope = Get-Field $link 'scope'; LinkType = Get-Field $link 'type'
+                        Roles = (@(Get-Field $p 'roles') -join ';'); Expires = Get-Field $p 'expirationDateTime' }
                 }
             }
         }

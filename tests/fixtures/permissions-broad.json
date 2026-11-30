@@ -1,0 +1,120 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#drives('<drive-id>')/items('<item-id>')/permissions",
+  "_about": "A GET /drives/{id}/items/{id}/permissions response in the shape the first tenant test returned (28 Nov 2026). Tenant IDs are placeholders and hosts are fictional. Each permission's id names the case tests/test_scripts.py expects.",
+  "value": [
+    {
+      "id": "eeeu-grant",
+      "roles": ["read"],
+      "shareId": "<share-id>",
+      "grantedToV2": {
+        "siteUser": {
+          "displayName": "Everyone except external users",
+          "email": "",
+          "id": "11",
+          "loginName": "c:0-.f|rolemanager|spo-grid-all-users/<tenant-id>"
+        }
+      }
+    },
+    {
+      "id": "everyone-grant",
+      "roles": ["read"],
+      "shareId": "<share-id>",
+      "grantedToV2": {
+        "siteUser": {
+          "displayName": "Everyone",
+          "email": "",
+          "id": "12",
+          "loginName": "c:0(.s|true"
+        }
+      }
+    },
+    {
+      "id": "organisation-link",
+      "roles": ["read"],
+      "shareId": "<share-id>",
+      "hasPassword": false,
+      "grantedToIdentitiesV2": [],
+      "link": {
+        "scope": "organization",
+        "type": "view",
+        "webUrl": "https://tenant.example/:w:/s/Finance/<token>",
+        "preventsDownload": false
+      }
+    },
+    {
+      "id": "anyone-link",
+      "roles": ["write"],
+      "shareId": "<share-id>",
+      "hasPassword": false,
+      "expirationDateTime": "2026-12-31T00:00:00Z",
+      "grantedToIdentitiesV2": [],
+      "link": {
+        "scope": "anonymous",
+        "type": "edit",
+        "webUrl": "https://tenant.example/:w:/g/Finance/<token>",
+        "preventsDownload": false
+      }
+    },
+    {
+      "id": "existing-access-link",
+      "roles": ["read"],
+      "shareId": "<share-id>",
+      "hasPassword": false,
+      "grantedToIdentitiesV2": [
+        {
+          "user": { "displayName": "Ada Example", "email": "ada@tenant.example", "id": "<user-id>" },
+          "siteUser": { "displayName": "Ada Example", "email": "ada@tenant.example", "id": "21", "loginName": "i:0#.f|membership|ada@tenant.example" }
+        }
+      ],
+      "link": {
+        "scope": "existingAccess",
+        "type": "view",
+        "webUrl": "https://tenant.example/:w:/s/Finance/<token>",
+        "preventsDownload": false
+      }
+    },
+    {
+      "id": "specific-people-link",
+      "roles": ["read"],
+      "shareId": "<share-id>",
+      "hasPassword": false,
+      "grantedToIdentitiesV2": [
+        {
+          "user": { "displayName": "Ben Example", "email": "ben@tenant.example", "id": "<user-id>" },
+          "siteUser": { "displayName": "Ben Example", "email": "ben@tenant.example", "id": "22", "loginName": "i:0#.f|membership|ben@tenant.example" }
+        }
+      ],
+      "link": {
+        "scope": "users",
+        "type": "view",
+        "webUrl": "https://tenant.example/:w:/s/Finance/<token>",
+        "preventsDownload": false
+      }
+    },
+    {
+      "id": "owners-group",
+      "roles": ["owner"],
+      "shareId": "<share-id>",
+      "grantedToV2": {
+        "siteGroup": { "displayName": "Finance Owners", "id": "3", "loginName": "Finance Owners" }
+      }
+    },
+    {
+      "id": "everyone-named-user",
+      "roles": ["read"],
+      "shareId": "<share-id>",
+      "grantedToV2": {
+        "user": { "displayName": "Everyone Example", "email": "everyone@tenant.example", "id": "<user-id>" },
+        "siteUser": { "displayName": "Everyone Example", "email": "everyone@tenant.example", "id": "23", "loginName": "i:0#.f|membership|everyone@tenant.example" }
+      }
+    },
+    {
+      "id": "everyone-name-only",
+      "roles": ["read"],
+      "shareId": "<share-id>",
+      "grantedToIdentitiesV2": [
+        { "group": { "displayName": "Everyone except external users", "id": "<group-id>" } }
+      ]
+    }
+  ]
+}

@@ -270,6 +270,89 @@ class SiteIdParsing(unittest.TestCase):
                 self.assertIn("Put a site ID in quotes", got[case]["error"], f"{sid}: -SiteId {case}")
 
 
+PERMISSIONS_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "permissions-broad.json")
+# What Test-BroadPermission says for each permission in the saved response (None: not broad).
+BROAD_EXPECTED = {
+    "eeeu-grant": "Everyone except external users",
+    "everyone-grant": "Everyone",
+    "organisation-link": "Organisation link",
+    "anyone-link": "Anyone link",
+    "existing-access-link": None,
+    "specific-people-link": None,
+    "owners-group": None,
+    "everyone-named-user": None,   # a person called "Everyone ...": their siteUser has a loginName, so the name isn't used
+    "everyone-name-only": "Everyone except external users (display name only, no loginName)",
+}
+BROAD_SCRIPTS = ["copilot-oversharing", "sharing-link-audit"]
+
+BROAD_HARNESS = r"""
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MGC_SCRIPT, [ref]$null, [ref]$null)
+foreach ($name in 'Get-Field', 'Test-BroadPermission', 'Get-GrantedTo') {
+    $fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $name }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+}
+Set-StrictMode -Version Latest
+$raw = Get-Content -Raw $env:MGC_FIXTURE
+$out = [ordered]@{}
+# PSObject is what Invoke-MgGraphRequest -OutputType PSObject gives; a hashtable is its default output.
+foreach ($shape in 'psobject', 'hashtable') {
+    $page = if ($shape -eq 'hashtable') { $raw | ConvertFrom-Json -AsHashtable } else { $raw | ConvertFrom-Json }
+    $out[$shape] = [ordered]@{}
+    foreach ($p in @(Get-Field $page 'value')) {
+        $out[$shape][(Get-Field $p 'id')] = @{ reason = Test-BroadPermission $p; grantedTo = Get-GrantedTo $p }
+    }
+}
+$out | ConvertTo-Json -Depth 5 -Compress
+"""
+
+
+class BroadPermissions(unittest.TestCase):
+    """The tenant test (28 Nov 2026): a file shared directly with Everyone except external users comes back as
+    grantedToV2.siteUser with loginName c:0-.f|rolemanager|spo-grid-all-users/<tenant id>, which step 2 missed."""
+
+    def test_fixture_is_fictional(self):
+        text = read_file(PERMISSIONS_FIXTURE)
+        self.assertNotRegex(text, r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "use placeholders for IDs")
+        hosts = set(re.findall(r"https://([^/\"]+)", text)) - {"graph.microsoft.com"}
+        self.assertTrue(hosts and all(h.endswith(".example") for h in hosts), hosts)
+        self.assertEqual(sorted(p["id"] for p in json.loads(text)["value"]), sorted(BROAD_EXPECTED))
+
+    def test_same_check_in_every_script_that_filters_permissions(self):
+        for name in ("Test-BroadPermission", "Get-GrantedTo"):
+            texts = {sid: function_text(read(sid), name) for sid in BROAD_SCRIPTS}
+            self.assertTrue(all(texts.values()), name)
+            self.assertEqual(len(set(texts.values())), 1, f"{name} differs between scripts")
+        for sid in BROAD_SCRIPTS:
+            code = code_only(read(sid))
+            self.assertIn("$reason = Test-BroadPermission $p", code, sid)
+            self.assertNotRegex(code, r"Link\.Scope\s+-in|SiteGroup\.DisplayName\s+-match", f"{sid}: use Test-BroadPermission")
+        # any other script that keeps anyone or organisation links must use the shared check too
+        for s in CURATED["scenarios"]:
+            if s["id"] not in BROAD_SCRIPTS:
+                self.assertNotRegex(code_only(read(s["id"])), r"'organization'", f"{s['id']}: use Test-BroadPermission")
+
+    @unittest.skipUnless(os.environ.get("MGC_SKIP_PWSH") != "1" and shutil.which("pwsh"), "PowerShell 7 is not installed")
+    def test_saved_response(self):
+        for sid in BROAD_SCRIPTS:
+            env = {**os.environ, "MGC_SCRIPT": script_path(sid), "MGC_FIXTURE": PERMISSIONS_FIXTURE}
+            r = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", BROAD_HARNESS],
+                               capture_output=True, text=True, timeout=120, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            got = json.loads(r.stdout.strip().splitlines()[-1])
+            for shape in ("psobject", "hashtable"):
+                for pid, want in BROAD_EXPECTED.items():
+                    self.assertEqual(got[shape][pid]["reason"], want, f"{sid} ({shape}): {pid}")
+                self.assertEqual(got[shape]["eeeu-grant"]["grantedTo"], "Everyone except external users")
+                self.assertEqual(got[shape]["existing-access-link"]["grantedTo"], "Ada Example")
+                self.assertEqual(got[shape]["anyone-link"]["grantedTo"], "")
+
+
+def read_file(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 class CsvDates(unittest.TestCase):
     def test_every_script_writes_dates_as_utc(self):
         for s in CURATED["scenarios"]:

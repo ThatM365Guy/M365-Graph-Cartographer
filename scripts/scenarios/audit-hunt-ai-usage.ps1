@@ -15,7 +15,7 @@ Entra roles: Audit Reader or Audit Logs (Purview) for the audit search; Security
 Licence: Purview Audit (Standard). Defender XDR (with Defender for Cloud Apps) for CloudAppEvents.
 
 What it doesn't do:
-- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): auditLog/queries (step 1) and runHuntingQuery (step 2)..
+- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): auditLog/queries (step 1) and runHuntingQuery (step 2).
 - It reads audit records with AuditLogsQuery.Read.All: Learn lists narrower workload permissions (such as AuditLogsQuery-Entra.Read.All) but doesn't say which one covers CopilotInteraction records.
 - The audit search can take many minutes; the script waits up to -WaitMinutes.
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.
