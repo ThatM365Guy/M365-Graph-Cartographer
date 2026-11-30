@@ -170,6 +170,144 @@ class ScriptFiles(unittest.TestCase):
             self.assertNotRegex(text, r"Export-Csv\s+-Path\s+['\"]?[A-Za-z]:", f"{s['id']}: hard-coded output path")
 
 
+SITE_SCRIPTS = sorted(sid for sid in (f[:-4] for f in os.listdir(SCRIPTS) if f.endswith(".ps1"))
+                      if "[string[]]$SiteId" in read(sid))
+
+
+def function_text(text, name):
+    m = re.search(r"(?ms)^function " + re.escape(name) + r" \{\n.*?^\}\n", text)
+    return m.group(0) if m else None
+
+
+class SiteIdHandling(unittest.TestCase):
+    """The first tenant test (28 Nov 2026): Get-MgSite -SiteId rejects hostname:/sites/path as malformed (400), and an
+    unquoted site ID reaches the script split at its commas. Every script with -SiteId resolves it with Resolve-SiteId
+    before signing in, and reads each site with Invoke-MgGraphRequest (Get-NamedSite)."""
+
+    def test_site_scripts_found(self):
+        self.assertEqual(SITE_SCRIPTS, ["copilot-oversharing", "guest-external-access", "label-copilot-readiness",
+                                        "rot-cleanup", "sharing-link-audit"])
+
+    def test_same_helpers_everywhere(self):
+        for name in ("Resolve-SiteId", "Get-NamedSite"):
+            texts = {sid: function_text(read(sid), name) for sid in SITE_SCRIPTS}
+            for sid, t in texts.items():
+                self.assertTrue(t, f"{sid}: has no {name}")
+            self.assertEqual(len(set(texts.values())), 1, f"{name} differs between scripts")
+
+    def test_resolved_before_sign_in_and_never_through_get_mgsite(self):
+        for sid in SITE_SCRIPTS:
+            code = code_only(read(sid))
+            self.assertNotRegex(code, r"Get-MgSite\s+-SiteId", sid)
+            call = code.find("if ($SiteId) { $SiteId = @(Resolve-SiteId -SiteId $SiteId) }")
+            self.assertGreater(call, 0, sid)
+            self.assertLess(call, code.find("Connect-MgGraph -Scopes"), f"{sid}: resolve -SiteId before signing in")
+
+    def test_help_shows_both_forms(self):
+        for sid in SITE_SCRIPTS:
+            head = read(sid).split("#>", 1)[0]
+            self.assertIn(":/sites/", head, sid)
+            self.assertRegex(head, r"(?m)^\./" + re.escape(sid) + r"\.ps1 -SiteId .*'[\w.-]+\.sharepoint\.com,[0-9a-f-]{36},[0-9a-f-]{36}'", sid)
+
+
+G1 = "2c7d6f1e-1b3a-4c5d-9e8f-0a1b2c3d4e5f"
+G2 = "12e45678-90ab-cdef-1234-567890abcdef"   # starts like a number, to show PowerShell still passes it as text
+HOST = "contoso.sharepoint.com"
+# Each case is typed after "-SiteId " exactly as a person would, so PowerShell's own argument parsing (which splits an
+# unquoted site ID at its commas) is part of the test.
+SITE_CASES = {
+    f"{HOST}:/sites/Finance": [f"{HOST}:/sites/Finance"],                          # the address form
+    f"{HOST}:/sites/Finance/": [f"{HOST}:/sites/Finance"],
+    f"https://{HOST}/sites/Finance": [f"{HOST}:/sites/Finance"],                   # a full URL
+    f"https://{HOST}/teams/Sales/": [f"{HOST}:/teams/Sales"],
+    f"'https://{HOST}/sites/Finance/Shared%20Documents/Forms/AllItems.aspx'": [f"{HOST}:/sites/Finance"],
+    f"https://{HOST}/sites/Finance/SitePages/Home.aspx": [f"{HOST}:/sites/Finance"],
+    f"https://{HOST}/": [HOST],                                                     # the root site
+    f"'{HOST},{G1},{G2}'": [f"{HOST},{G1},{G2}"],                                   # a quoted site ID
+    f"{HOST},{G1},{G2}": [f"{HOST},{G1},{G2}"],                                     # a split site ID, joined back
+    f"{HOST},{G1},{G2},{HOST}:/sites/HR": [f"{HOST},{G1},{G2}", f"{HOST}:/sites/HR"],
+    f"https://{HOST}/sites/HR, '{HOST},{G1},{G2}'": [f"{HOST}:/sites/HR", f"{HOST},{G1},{G2}"],
+    HOST: [HOST],
+}
+SITE_ERRORS = [f"{HOST},{G1}", f"{G1},{G2}", f"{HOST},{G1},{G2},{G1}", "Finance"]
+
+HARNESS = r"""
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MGC_SCRIPT, [ref]$null, [ref]$null)
+$fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'Resolve-SiteId' }, $true)
+. ([scriptblock]::Create($fn.Extent.Text))
+function Test-SiteParameter { param([string[]]$SiteId) @(Resolve-SiteId -SiteId $SiteId) }
+$out = [ordered]@{}
+foreach ($c in ($env:MGC_CASES | ConvertFrom-Json)) {
+    try { $out[$c] = @{ ok = @(Invoke-Expression "Test-SiteParameter -SiteId $c") } }
+    catch { $out[$c] = @{ error = "$($_.Exception.Message)" } }
+}
+$out | ConvertTo-Json -Depth 4 -Compress
+"""
+
+
+@unittest.skipUnless(os.environ.get("MGC_SKIP_PWSH") != "1" and shutil.which("pwsh"), "PowerShell 7 is not installed")
+class SiteIdParsing(unittest.TestCase):
+    def run_cases(self, sid, cases):
+        env = {**os.environ, "MGC_SCRIPT": script_path(sid), "MGC_CASES": json.dumps(cases)}
+        r = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", HARNESS],
+                           capture_output=True, text=True, timeout=120, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    def test_forms_resolve(self):
+        for sid in SITE_SCRIPTS:
+            got = self.run_cases(sid, list(SITE_CASES))
+            for case, want in SITE_CASES.items():
+                self.assertNotIn("error", got[case], f"{sid}: -SiteId {case}: {got[case].get('error')}")
+                self.assertEqual(got[case]["ok"], want, f"{sid}: -SiteId {case}")
+
+    def test_unjoinable_ids_stop_and_ask_for_quotes(self):
+        for sid in SITE_SCRIPTS:
+            got = self.run_cases(sid, SITE_ERRORS)
+            for case in SITE_ERRORS:
+                self.assertIn("error", got[case], f"{sid}: -SiteId {case} should stop")
+                self.assertIn("Put a site ID in quotes", got[case]["error"], f"{sid}: -SiteId {case}")
+
+
+class CsvDates(unittest.TestCase):
+    def test_every_script_writes_dates_as_utc(self):
+        for s in CURATED["scenarios"]:
+            text = read(s["id"])
+            self.assertIn("$rows | ConvertTo-CsvRow | Export-Csv", text, s["id"])
+            self.assertIn("ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)", function_text(text, "ConvertTo-CsvRow") or "", s["id"])
+
+    def test_downloads_hide_the_progress_line(self):
+        for s in CURATED["scenarios"]:
+            for line in code_only(read(s["id"])).splitlines():
+                if re.search(r"-(OutFile|OutputFilePath)\b", line):
+                    text = read(s["id"])
+                    i = text.index(line)
+                    self.assertIn("$ProgressPreference = 'SilentlyContinue'", text[max(0, i - 300):i], s["id"])
+                    self.assertIn("finally { $ProgressPreference = $progress }", text[i:i + 600], s["id"])
+
+
+@unittest.skipUnless(os.environ.get("MGC_SKIP_PWSH") != "1" and shutil.which("pwsh"), "PowerShell 7 is not installed")
+class CsvDatesInPowerShell(unittest.TestCase):
+    def test_dates_come_out_as_iso_utc(self):
+        harness = r"""
+$ErrorActionPreference = 'Stop'
+[System.Threading.Thread]::CurrentThread.CurrentCulture = [cultureinfo]'en-GB'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MGC_SCRIPT, [ref]$null, [ref]$null)
+$fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'ConvertTo-CsvRow' }, $true)
+. ([scriptblock]::Create($fn.Extent.Text))
+$utc = [datetime]::SpecifyKind([datetime]'2026-03-24T16:16:00', 'Utc')
+$row = [pscustomobject]@{ Name = 'a'; Utc = $utc; Local = $utc.ToLocalTime(); Bare = [datetime]::SpecifyKind($utc, 'Unspecified'); Offset = [datetimeoffset]::new($utc).ToOffset([timespan]::FromHours(2)); Text = '24/03/2026'; Empty = $null }
+$row | ConvertTo-CsvRow | ConvertTo-Csv -NoTypeInformation | Select-Object -Last 1
+"""
+        env = {**os.environ, "MGC_SCRIPT": script_path("copilot-oversharing")}
+        r = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", harness],
+                           capture_output=True, text=True, timeout=120, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        z = '"2026-03-24T16:16:00Z"'
+        self.assertEqual(r.stdout.strip().splitlines()[-1], f'"a",{z},{z},{z},{z},"24/03/2026",')
+
+
 def build_page_state():
     p = os.path.join(ROOT, "data", "graph-map.json")
     if not os.path.exists(p):

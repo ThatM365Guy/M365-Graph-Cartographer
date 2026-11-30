@@ -1,8 +1,8 @@
 {
  "meta": {
   "title": "M365 Graph Cartographer (MGC)",
-  "curatedVersion": "0.11.0",
-  "curatedOn": "2026-11-28",
+  "curatedVersion": "0.11.1",
+  "curatedOn": "2026-11-30",
   "phase": "Purview covered in depth from 0.3.0: information protection, records, eDiscovery, audit, privacy and the data security API, with what Graph does not cover.",
   "note": "Hand-written content lives here. The scanner never edits this file; it writes graph-map.json alongside it."
  },
@@ -3774,7 +3774,7 @@
     {
      "node": "site",
      "do": "Find the sites behind those teams and channels (shared channels have their own site).",
-     "ps": "Get-MgSite -SiteId $siteId"
+     "ps": "Invoke-MgGraphRequest -Method GET -Uri \"https://graph.microsoft.com/v1.0/sites/$siteId\""
     },
     {
      "node": "permission",
@@ -5249,7 +5249,7 @@
     {
      "node": "site",
      "do": "Open the stale sites.",
-     "ps": "Get-MgSite -SiteId $siteId"
+     "ps": "Invoke-MgGraphRequest -Method GET -Uri \"https://graph.microsoft.com/v1.0/sites/$siteId\""
     },
     {
      "node": "drive",

@@ -237,6 +237,8 @@ class Wording(unittest.TestCase):
         self.assertNotIn(">Curated</span>", TEMPLATE)
         self.assertIn("Beta-only APIs (summarised)", TEMPLATE)
         self.assertIn("explained in depth, the rest summarised from the Graph schema", TEMPLATE)
+        # the footer names its unit (APIs, and the v1.0 types they cover) so it can't be read against Coverage's type count
+        self.assertIn("${nf(nodes.filter(n => !isGen(n)).length)} APIs${cov && cov.curated != null ? ` (${nf(cov.curated)} v1.0 types)` : ''} explained in depth", TEMPLATE)
         self.assertIn("Summarised from the Graph schema. The path, permissions and schema are generated and checked.", TEMPLATE)
         self.assertIn("and all of them are on the map too", TEMPLATE)
         self.assertIn("Explained in depth: ${nf(curOf(cov))}", TEMPLATE)
