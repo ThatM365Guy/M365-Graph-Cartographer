@@ -1,5 +1,5 @@
 {
- "about": "Step 3, sensitive files: search results for each site (matched by the path: filter in the query). Finance returns one file twice and marks the matched words with <c0>...</c0> and <ddd/>, as search does; the runner shows it once, without the markup. Board returns a labelled Word file, an unlabelled Excel file, a CSV file, a folder, a PNG image and a PDF, so step 4 shows which ones it skips (search results carry no file or folder facet, so a name with no extension is a folder).",
+ "about": "Step 3, sensitive files: search results for each site (matched by the path: filter in the query). Finance returns one file twice and marks the matched words with <c0>...</c0> and <ddd/>, as search does; the runner shows it once, without the markup. Board returns a labelled Word file, an unlabelled Excel file, a CSV file, a folder, a PNG image and a PDF, so step 4 shows which ones it skips (as in a tenant run on 30 Nov 2026, the Board hits carry a file or folder facet, although Learn's search examples show neither).",
  "responses": [
   {
    "method": "POST",
@@ -356,6 +356,9 @@
            "parentReference": {
             "driveId": "b!hb-board",
             "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
            }
           }
          },
@@ -377,6 +380,9 @@
            "parentReference": {
             "driveId": "b!hb-board",
             "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
            }
           }
          },
@@ -398,6 +404,9 @@
            "parentReference": {
             "driveId": "b!hb-board",
             "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "text/csv"
            }
           }
          },
@@ -419,6 +428,9 @@
            "parentReference": {
             "driveId": "b!hb-board",
             "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "folder": {
+            "childCount": 4
            }
           }
          },
@@ -440,6 +452,9 @@
            "parentReference": {
             "driveId": "b!hb-board",
             "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "image/png"
            }
           }
          },
@@ -461,6 +476,9 @@
            "parentReference": {
             "driveId": "b!hb-board",
             "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "application/pdf"
            }
           }
          }

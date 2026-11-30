@@ -149,7 +149,8 @@ const MGCRunner = (() => {
   }
   // As Get-LabelSkipReason in the scripts: '' when the item is a file whose type can carry a label, otherwise why it
   // isn't sent to extractSensitivityLabels. A folder facet, or a drive item with no extension and no file facet,
-  // is a folder (search results carry neither facet).
+  // is a folder. Learn's search examples show neither facet, but in a tenant run on 30 Nov 2026 search hits carried
+  // `file` (with mimeType), so a file with no extension is a file type that can't carry a label, not a folder.
   function labelSkipReason(item){
     if (!item || typeof item !== 'object') return SKIP_TYPE;
     if (item.folder) return SKIP_FOLDER;
