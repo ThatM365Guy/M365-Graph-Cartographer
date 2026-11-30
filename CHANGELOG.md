@@ -2,6 +2,12 @@
 
 What changed in each release of M365 Graph Cartographer. Versions follow [semantic versioning](https://semver.org/); the number lives in `data/version.json`.
 
+## 1.2.3 (30 November 2026)
+
+### Changed
+
+- **Labels, step 4.** Skipped files and folders now stay in the order they were ticked in step 3, among the files that were read, instead of all coming at the end. The table shows the first 200 rows, so before, most skipped rows only appeared in Export CSV.
+
 ## 1.2.2 (30 November 2026)
 
 Fixes from a tenant run of step 4 (sensitivity labels) of the Copilot oversharing check.

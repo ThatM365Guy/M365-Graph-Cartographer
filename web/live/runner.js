@@ -431,8 +431,9 @@ const MGCRunner = (() => {
         if (!ctxs.length) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [], problems: 0, skipped: 0, empty: `Nothing was carried over from an earlier step, so this step has nothing to read.`};
       }
       // live.skipWhen names a field derived before the calls: an item where it has a value is never sent, and its
-      // row says why
-      ctxs = deriveBefore(live, ctxs);
+      // row says why. _n is each item's place in the list (the order it was ticked in): the rows are put back in that
+      // order at the end, so a skipped item sits among the others instead of after them all.
+      ctxs = deriveBefore(live, ctxs).map((c, n) => ({...c, _n: n}));
       const skippedRows = [];
       if (live.skipWhen) {
         const keep = [];
@@ -507,7 +508,8 @@ const MGCRunner = (() => {
         throw e;
       }
       // every row read feeds the counts and the ticks; live.show picks the ones the table and the export show
-      const all = deriveRows(live, ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined)).concat(skippedRows));
+      const all = deriveRows(live, ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined)).concat(skippedRows)
+        .sort((a, b) => a._n - b._n));   // a stable sort: the rows from one item keep their order
       // problems: one per item that failed, although `errors` lists the same words once
       return {rows: shownRows(live, all), read: all.filter(r => !r._error && !r._skipped).length, counts: counts(live, all), raw, carry: carryItems(live, all),
               errors: [...new Set(errors)], problems: all.filter(r => r._error).length + pageProblems, skipped: skippedRows.length, truncated};

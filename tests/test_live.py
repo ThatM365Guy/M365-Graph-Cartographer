@@ -262,6 +262,10 @@ class Runner(unittest.TestCase):
         s4 = self.runs[PILOT][3]
         cols = [c["label"] for c in self.pilot_step(4)["columns"]]
         rows = {r["File"]: r for r in (dict(zip(cols, c)) for c in s4["cells"])}
+        board = [f for f in rows if "/sites/board/" in rows[f]["Address"]]   # in the order step 3 found them
+        self.assertEqual(board, ["Board minutes - October (confidential).docx", "Director expenses - confidential.xlsx",
+                                 "Board attendance (confidential).csv", "Confidential board papers",
+                                 "Org chart - confidential.png", "Strategy review 2027 - confidential.pdf"])
         self.assertEqual(rows["Board minutes - October (confidential).docx"]["Label IDs"], "c0a8f1e2-0000-4000-8000-00000000c0f1")
         self.assertEqual(rows["Director expenses - confidential.xlsx"]["Label IDs"], "no label")
         self.assertEqual(rows["Board attendance (confidential).csv"]["Why not read"], "Skipped: this file type can’t carry a sensitivity label")
@@ -301,6 +305,7 @@ class Runner(unittest.TestCase):
             {"has": "/extractSensitivityLabels", "status": 415, "body": {"error": {"code": "unsupportedMediaType", "message": "x"}}}]}])[0]
         self.assertEqual(sorted(u.split("/items/")[1].split("/")[0] for u in r["sent"]), ["i0", "i2", "i3", "i4"])
         self.assertEqual((r["skipped"], r["problems"], r["read"]), (3, 3, 1))
+        self.assertEqual([c[0] for c in r["cells"]], names)                 # rows stay in the ticked order, skipped ones too
         why = {c[0]: c[4] for c in r["cells"]}
         self.assertIn("may be switched off in this tenant", why["c.pdf"])
         self.assertIn("may be switched off in this tenant", why["d.mp4"])
