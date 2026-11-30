@@ -168,13 +168,54 @@ const MGCRunner = (() => {
     if (res.labels == null && res.value && typeof res.value === 'object' && Array.isArray(res.value.labels)) return res.value.labels;   // missing or null
     return [];
   }
-  const RULES = {broadPermission, grantedTo, stripHighlights, siteOf, fileExtension, labelSkipReason, sensitivityLabels};
+  /* Label names. extractSensitivityLabels gives label IDs only; the tenant's labels (GET /security/dataSecurityAndGovernance/
+     sensitivityLabels) give the names. Learn documents `displayName` and `name`, and no parent property: a sublabel is
+     listed in its parent's `sublabels`. Learn doesn't say whether sublabels are also listed at the top level, so both
+     are read, and a label found inside a parent keeps that parent. The same join as Get-LabelDisplayName in the scripts. */
+  const CATALOGUES = new WeakMap();
+  function labelCatalogue(list){
+    if (CATALOGUES.has(list)) return CATALOGUES.get(list);
+    const cat = new Map();
+    const nameOf = x => text(x.displayName) || text(x.name) || text(x.id);
+    const walk = (xs, parent) => {
+      for (const x of Array.isArray(xs) ? xs : []) {
+        if (!x || typeof x !== 'object' || !text(x.id)) continue;
+        const k = text(x.id).toLowerCase(), prev = cat.get(k);
+        cat.set(k, {name: nameOf(x), parent: parent || (prev ? prev.parent : '')});
+        walk(x.sublabels, nameOf(x));
+      }
+    };
+    walk(list, '');
+    CATALOGUES.set(list, cat);
+    return cat;
+  }
+  const NAME_NOT_READ = 'Name not read';
+  // labelNames(labels, list): "Parent / Label" for each label on a file, joined with '; '. '' when the file has none;
+  // "Name not read" when the label list couldn't be read (the step says why); "Unknown label (<id>)" for an ID the list
+  // doesn't have.
+  function labelNames(labels, list){
+    const ls = (Array.isArray(labels) ? labels : []).filter(l => l && text(l.sensitivityLabelId));
+    if (!ls.length) return '';
+    if (!Array.isArray(list)) return NAME_NOT_READ;
+    const cat = labelCatalogue(list);
+    return ls.map(l => {
+      const id = text(l.sensitivityLabelId), hit = cat.get(id.toLowerCase());
+      return !hit ? `Unknown label (${id})` : hit.parent ? `${hit.parent} / ${hit.name}` : hit.name;
+    }).join('; ');
+  }
+  const RULES = {broadPermission, grantedTo, stripHighlights, siteOf, fileExtension, labelSkipReason, sensitivityLabels, labelNames};
+  // A rule reads one value, or several when `from` is a list (labelNames: the labels and the label list).
+  const ruleOf = (d, r) => RULES[d.rule](...[].concat(d.from).map(p => get(r, p)));
+  // The permissions a step needs before it runs. A lookup marked optional (step 4's label names) gets its own token
+  // without a pop-up, which works once an admin has approved its permission; without it the step still runs.
+  const optionalScopes = live => live && live.lookup && live.lookup.optional ? [].concat(live.lookup.scopes || []) : [];
+  const requiredScopes = live => (live.scopes || []).filter(s => !optionalScopes(live).includes(s));
   // derive entries marked `before` run on each item before any request (skipWhen and the notes can use them); the
   // rest run on the rows afterwards.
   function deriveBefore(live, ctxs){
     const ds = (live.derive || []).filter(d => d.before);
     if (!ds.length) return ctxs;
-    return ctxs.map(c => { const o = {...c}; for (const d of ds) o[d.as] = RULES[d.rule](get(c, d.from)); return o; });
+    return ctxs.map(c => { const o = {...c}; for (const d of ds) o[d.as] = ruleOf(d, o); return o; });
   }
   // derive, then unique (the first row for each key stays). A row that failed or was skipped is never dropped.
   function deriveRows(live, rows){
@@ -182,7 +223,7 @@ const MGCRunner = (() => {
     let out = !ds.length ? rows : rows.map(r => {
       if (r._error || r._skipped) return r;
       const o = {...r};
-      for (const d of ds) o[d.as] = RULES[d.rule](get(r, d.from));
+      for (const d of ds) o[d.as] = ruleOf(d, o);   // a rule can read what an earlier rule derived
       return o;
     });
     if (live.unique) {
@@ -428,18 +469,39 @@ const MGCRunner = (() => {
       let ctxs = [{input}];
       if (live.from) {
         ctxs = (carried || []).map(it => ({input, [live.from.as]: it.value}));
-        if (!ctxs.length) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [], problems: 0, skipped: 0, empty: `Nothing was carried over from an earlier step, so this step has nothing to read.`};
+        if (!ctxs.length) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [], problems: 0, skipped: 0, notices: [], empty: `Nothing was carried over from an earlier step, so this step has nothing to read.`};
       }
       // live.skipWhen names a field derived before the calls: an item where it has a value is never sent, and its
-      // row says why
-      ctxs = deriveBefore(live, ctxs);
+      // row says why. _n is each item's place in the list (the order it was ticked in): the rows are put back in that
+      // order at the end, so a skipped item sits among the others instead of after them all.
+      ctxs = deriveBefore(live, ctxs).map((c, n) => ({...c, _n: n}));
       const skippedRows = [];
       if (live.skipWhen) {
         const keep = [];
         for (const c of ctxs) { const why = text(get(c, live.skipWhen)); if (why) skippedRows.push({...c, _skipped: why}); else keep.push(c); }
         ctxs = keep;
       }
+      const notices = [];   // plain lines about the step as a whole (the label list couldn't be read, say)
       try {
+        // live.lookup: one list read once per run (not per item) and given to every item as lookup.as, for a rule to
+        // join on. When it fails the step still runs: `missing` says what isn't shown, `failNote` why (no permission).
+        const lk = live.lookup;
+        if (lk && ctxs.length) {
+          let list = null;
+          try {
+            const got = await fetchAll(lk, GRAPH + fillUrl(lk.url, {input}), undefined, lk.scopes || scopes, lk.what || 'a list');
+            raw.push(...got.raw);
+            if (got.fail) notices.push(`${lk.missing} ${[401, 403].includes(got.fail.status) ? lk.failNote : explain(got.fail.status, got.fail.body)}`);
+            else {
+              list = got.rows;
+              if (got.truncated) notices.push(`Microsoft Graph had more ${lk.what || 'items'} than MGC reads, so some names may show as unknown.`);
+            }
+          } catch (e) {
+            if (e && e.refused) throw e;
+            notices.push(`${lk.missing} ${lk.failNote}`);   // no token for its permission: nobody has approved it for the app yet
+          }
+          ctxs = ctxs.map(c => ({...c, [lk.as]: list}));
+        }
         for (const call of live.calls || []) {
           const what = call.what || 'results';
           const notes = {...(live.notes || {}), ...(call.notes || {})};   // a call's own words win over the step's
@@ -503,14 +565,15 @@ const MGCRunner = (() => {
           ctxs = next;
         }
       } catch (e) {
-        if (e && e.refused) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [e.message], problems: 1, skipped: 0, refused: e.message};
+        if (e && e.refused) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [e.message], problems: 1, skipped: 0, notices: [], refused: e.message};
         throw e;
       }
       // every row read feeds the counts and the ticks; live.show picks the ones the table and the export show
-      const all = deriveRows(live, ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined)).concat(skippedRows));
+      const all = deriveRows(live, ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined)).concat(skippedRows)
+        .sort((a, b) => a._n - b._n));   // a stable sort: the rows from one item keep their order
       // problems: one per item that failed, although `errors` lists the same words once
       return {rows: shownRows(live, all), read: all.filter(r => !r._error && !r._skipped).length, counts: counts(live, all), raw, carry: carryItems(live, all),
-              errors: [...new Set(errors)], problems: all.filter(r => r._error).length + pageProblems, skipped: skippedRows.length, truncated};
+              errors: [...new Set(errors)], problems: all.filter(r => r._error).length + pageProblems, skipped: skippedRows.length, notices, truncated};
     }
     return {runStep, request};
   }
@@ -557,6 +620,6 @@ const MGCRunner = (() => {
   }
 
   return {create, sampleSender, headersOf, get, first, text, matches, fillUrl, fillBody, parseCsv, toCsv, csvCell, cell, counts, carryItems, retryAfter, explain,
-          RULES, LABEL_FILE_TYPES, deriveBefore, deriveRows, shownRows, isoUtc, noteFor, GRAPH};
+          RULES, LABEL_FILE_TYPES, requiredScopes, optionalScopes, deriveBefore, deriveRows, shownRows, isoUtc, noteFor, GRAPH};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MGCRunner;

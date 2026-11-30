@@ -497,7 +497,31 @@ LABEL_FILE_TYPES = ["doc", "docx", "docm", "dot", "dotx", "dotm",
                     "xls", "xlt", "xla", "xlc", "xlm", "xlw", "xlsx", "xltx", "xlsm", "xltm", "xlam", "xlsb",
                     "ppt", "pot", "pps", "ppa", "pptx", "ppsx", "ppsxm", "potx", "ppam", "pptm", "potm", "ppsm",
                     "pdf", "mp4"]
-LABEL_HELPERS = ["Get-FileExtension", "Get-LabelSkipReason", "Get-SensitivityLabelList", "Get-LabelReadProblem"]
+LABEL_HELPERS = ["Get-FileExtension", "Get-LabelSkipReason", "Get-SensitivityLabelList", "Get-LabelReadProblem",
+                 "Get-TenantSensitivityLabel", "ConvertTo-LabelCatalogue", "Get-LabelDisplayName"]
+# Label names: the tenant's label list and the name each side shows for an ID (labelNames in web/live/runner.js).
+LABEL_LIST_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "label-list.json")
+LABEL_NAMES_HARNESS = r"""
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MGC_SCRIPT, [ref]$null, [ref]$null)
+foreach ($name in 'Get-Field', 'ConvertTo-LabelCatalogue', 'Get-LabelDisplayName') {
+    $fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $name }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+}
+Set-StrictMode -Version Latest
+$raw = Get-Content -Raw $env:MGC_FIXTURE
+$out = [ordered]@{}
+foreach ($shape in 'psobject', 'hashtable') {
+    $fx = if ($shape -eq 'hashtable') { $raw | ConvertFrom-Json -AsHashtable } else { $raw | ConvertFrom-Json }
+    $cat = ConvertTo-LabelCatalogue @(Get-Field $fx 'value')
+    $expected = Get-Field $fx 'expected'
+    $ids = if ($expected -is [System.Collections.IDictionary]) { @($expected.Keys) } else { @($expected.PSObject.Properties.Name) }
+    $out[$shape] = [ordered]@{}
+    foreach ($id in $ids) { $out[$shape][$id] = Get-LabelDisplayName $id $cat }
+}
+$out['noList'] = Get-LabelDisplayName 'a1000000-0000-4000-8000-000000000001' $null
+$out | ConvertTo-Json -Depth 4 -Compress -EscapeHandling EscapeNonAscii
+"""
 LABEL_HARNESS = r"""
 $ErrorActionPreference = 'Stop'
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MGC_SCRIPT, [ref]$null, [ref]$null)
@@ -543,6 +567,30 @@ class LabelFiles(unittest.TestCase):
             self.assertLess(code.index("$skip = Get-LabelSkipReason"), code.index("/extractSensitivityLabels"), f"{sid}: check before calling")
         found = re.findall(r"'([a-z0-9]+)'", function_text(read(LABEL_SCRIPTS[0]), "Get-LabelSkipReason").split("$folder =")[0])
         self.assertEqual(found, LABEL_FILE_TYPES)
+
+    def test_label_names_come_from_the_tenant_list(self):
+        for sid in LABEL_SCRIPTS:
+            code = code_only(read(sid))
+            self.assertIn("SensitivityLabel.Read", connect_scopes(read(sid)), sid)
+            self.assertNotIn("Get-MgSecurityDataSecurityAndGovernanceSensitivityLabel", code, f"{sid}: read the list with Invoke-MgGraphRequest")
+            self.assertIn('Get-GraphCollection -Uri "$graph/v1.0/security/dataSecurityAndGovernance/sensitivityLabels"', code, sid)
+            self.assertIn("Get-LabelDisplayName", code.split("function Get-LabelDisplayName")[1].split("Write-Information \"Done")[0], sid)
+            self.assertIn("aren't shown, only their IDs. An admin needs to approve SensitivityLabel.Read", code, sid)
+        self.assertIn("Get-GraphCollection", read("label-copilot-readiness"))
+        self.assertNotIn("Microsoft.Graph.Security", read("label-copilot-readiness").split("<#")[0])   # no module it doesn't use
+
+    @unittest.skipUnless(os.environ.get("MGC_SKIP_PWSH") != "1" and shutil.which("pwsh"), "PowerShell 7 is not installed")
+    def test_saved_label_list(self):
+        expected = json.loads(read_file(LABEL_LIST_FIXTURE))["expected"]
+        for sid in LABEL_SCRIPTS:
+            env = {**os.environ, "MGC_SCRIPT": script_path(sid), "MGC_FIXTURE": LABEL_LIST_FIXTURE}
+            r = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", LABEL_NAMES_HARNESS],
+                               capture_output=True, text=True, timeout=120, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            got = json.loads(r.stdout.strip().splitlines()[-1])
+            for shape in ("psobject", "hashtable"):
+                self.assertEqual(got[shape], expected, f"{sid} ({shape})")
+            self.assertEqual(got["noList"], "")
 
     @unittest.skipUnless(os.environ.get("MGC_SKIP_PWSH") != "1" and shutil.which("pwsh"), "PowerShell 7 is not installed")
     def test_saved_items(self):

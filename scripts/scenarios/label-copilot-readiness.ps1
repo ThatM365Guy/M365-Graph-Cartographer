@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-#Requires -Modules Microsoft.Graph.Authentication, Microsoft.Graph.Files, Microsoft.Graph.Groups, Microsoft.Graph.Security, Microsoft.Graph.Sites
+#Requires -Modules Microsoft.Graph.Authentication, Microsoft.Graph.Files, Microsoft.Graph.Groups, Microsoft.Graph.Sites
 <#
 .SYNOPSIS
 Sensitivity label coverage as a Copilot readiness gate (read-only example).
@@ -46,7 +46,7 @@ Top-level items (files and folders) read per site in step 4. Default 100.
 
 .NOTES
 Microsoft Graph PowerShell SDK v2 on PowerShell 7. Install the modules listed in #Requires first, for example:
-Install-Module Microsoft.Graph.Authentication, Microsoft.Graph.Files, Microsoft.Graph.Groups, Microsoft.Graph.Security, Microsoft.Graph.Sites -Scope CurrentUser
+Install-Module Microsoft.Graph.Authentication, Microsoft.Graph.Files, Microsoft.Graph.Groups, Microsoft.Graph.Sites -Scope CurrentUser
 Written for M365 Graph Cartographer (MGC). Every call matches a step of the scenario on the live site.
 
 .LINK
@@ -248,6 +248,49 @@ function Get-LabelReadProblem {
     return @('error', $Message)
 }
 
+function Get-TenantSensitivityLabel {
+    # GET /security/dataSecurityAndGovernance/sensitivityLabels (SensitivityLabel.Read, which always needs admin
+    # consent), following @odata.nextLink through Get-GraphCollection. Invoke-MgGraphRequest only, so no extra module.
+    Get-GraphCollection -Uri "$graph/v1.0/security/dataSecurityAndGovernance/sensitivityLabels"
+}
+
+function ConvertTo-LabelCatalogue {
+    # Label ID (lower case) -> @{ Name; Parent }. Learn documents displayName and name, and no parent property: a
+    # sublabel is listed in its parent's sublabels. A label found inside a parent keeps that parent even if it is also
+    # listed at the top level. As labelNames in web/live/runner.js.
+    param($Labels)
+    $catalogue = @{}
+    $walk = {
+        param($Items, [string]$Parent)
+        foreach ($l in @($Items)) {
+            if ($null -eq $l) { continue }
+            $id = "$(Get-Field $l 'id')".ToLowerInvariant()
+            if (-not $id) { continue }
+            $name = "$(Get-Field $l 'displayName')"
+            if (-not $name) { $name = "$(Get-Field $l 'name')" }
+            if (-not $name) { $name = $id }
+            $keep = if ($Parent) { $Parent } elseif ($catalogue.ContainsKey($id)) { $catalogue[$id].Parent } else { '' }
+            $catalogue[$id] = @{ Name = $name; Parent = $keep }
+            $subs = Get-Field $l 'sublabels'
+            if ($null -ne $subs) { & $walk $subs $name }
+        }
+    }
+    & $walk $Labels ''
+    return $catalogue
+}
+
+function Get-LabelDisplayName {
+    # "Parent / Label" for a label ID, the label's own name for a top-level label, or "Unknown label (<id>)" when the
+    # tenant's label list doesn't have it. '' when there is no list (it couldn't be read).
+    param([string]$Id, $Catalogue)
+    if ($null -eq $Catalogue -or -not $Id) { return '' }
+    $key = $Id.ToLowerInvariant()
+    if (-not $Catalogue.ContainsKey($key)) { return "Unknown label ($Id)" }
+    $hit = $Catalogue[$key]
+    if ($hit.Parent) { return "$($hit.Parent) / $($hit.Name)" }
+    return $hit.Name
+}
+
 function Get-UtcStamp {
     param([int]$DaysAgo = 0)
     (Get-Date).ToUniversalTime().AddDays(-$DaysAgo).ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -273,11 +316,16 @@ function Get-TargetSite {
     }
 }
 
-# Step 1: GET /security/dataSecurityAndGovernance/sensitivityLabels
-$labels = @(Invoke-ReadStep '1-labels' {
-    Get-MgSecurityDataSecurityAndGovernanceSensitivityLabel -All | Select-Object Id, Name, DisplayName, Priority, HasProtection, IsScopedToUser
-})
-$labelName = @{}; foreach ($l in $labels) { $labelName["$($l.Id)"] = if ($l.DisplayName) { $l.DisplayName } else { $l.Name } }
+# Step 1: GET /security/dataSecurityAndGovernance/sensitivityLabels (SensitivityLabel.Read, admin consent; follows @odata.nextLink)
+# Kept in memory for this run: step 4 joins each file's label IDs to these names.
+$labelCatalogue = $null
+$null = Invoke-ReadStep '1-labels' {
+    $script:labelCatalogue = ConvertTo-LabelCatalogue @(Get-TenantSensitivityLabel)
+    foreach ($id in $script:labelCatalogue.Keys | Sort-Object) {
+        [pscustomobject]@{ Id = $id; Label = Get-LabelDisplayName $id $script:labelCatalogue; Name = $script:labelCatalogue[$id].Name; Parent = $script:labelCatalogue[$id].Parent }
+    }
+}
+if ($null -eq $labelCatalogue) { Write-Warning "Label names aren't shown, only their IDs. An admin needs to approve SensitivityLabel.Read for the app registration (it always needs admin consent)." }
 
 # Step 2: GET /groups/{id}?$select=assignedLabels (Microsoft 365 groups and their team sites)
 $null = Invoke-ReadStep '2-group-container-labels' {
@@ -295,15 +343,16 @@ $null = Invoke-ReadStep '4-file-labels' {
         foreach ($item in Get-MgDriveItemChild -DriveId $drive.Id -DriveItemId 'root' -Top $MaxFilesPerSite) {
             # only files whose type can carry a label are sent: anything else answers 415, and a folder 404
             $skip = Get-LabelSkipReason $item
-            if ($skip) { [pscustomobject]@{ Site = $s.Name; File = $item.Name; Labels = ''; State = 'skipped'; Note = $skip }; continue }
+            if ($skip) { [pscustomobject]@{ Site = $s.Name; File = $item.Name; Label = ''; LabelId = ''; State = 'skipped'; Note = $skip }; continue }
             try {
                 $r = Invoke-MgGraphRequest -Method POST -Uri "$graph/v1.0/drives/$($drive.Id)/items/$($item.Id)/extractSensitivityLabels" -OutputType PSObject  # read-only, uses POST
                 $found = @(Get-SensitivityLabelList $r)
-                [pscustomobject]@{ Site = $s.Name; File = $item.Name; Labels = (($found | ForEach-Object { $id = "$(Get-Field $_ 'sensitivityLabelId')"; if ($labelName[$id]) { $labelName[$id] } else { $id } }) -join ';'); State = if ($found.Count) { 'labelled' } else { 'no label' }; Note = '' }
+                $ids = @($found | ForEach-Object { "$(Get-Field $_ 'sensitivityLabelId')" })
+                [pscustomobject]@{ Site = $s.Name; File = $item.Name; Label = (($ids | ForEach-Object { Get-LabelDisplayName $_ $labelCatalogue }) -join ';'); LabelId = $ids -join ';'; State = if ($found.Count) { 'labelled' } else { 'no label' }; Note = '' }
             } catch {
                 # a failed read leaves Labels blank: it isn't "no label"
                 $state, $note = Get-LabelReadProblem "$($_.Exception.Message)" (Get-FileExtension $item)
-                [pscustomobject]@{ Site = $s.Name; File = $item.Name; Labels = ''; State = $state; Note = $note }
+                [pscustomobject]@{ Site = $s.Name; File = $item.Name; Label = ''; LabelId = ''; State = $state; Note = $note }
             }
         }
     }

@@ -9,7 +9,7 @@ Purpose: A DLP alert is only the start; triage needs the matching activity, the 
 
 Scenario: https://thatm365guy.github.io/M365-Graph-Cartographer/#scenario-dlp-incident-triage
 
-Scopes (delegated, read-only): SecurityAlert.Read.All, AuditLogsQuery.Read.All, Files.Read.All, Mail.ReadBasic, ExchangeMessageTrace.Read.All
+Scopes (delegated, read-only): SecurityAlert.Read.All, AuditLogsQuery.Read.All, Files.Read.All, SensitivityLabel.Read, Mail.ReadBasic, ExchangeMessageTrace.Read.All
 Application permissions (only for steps that Microsoft Graph serves app-only): none
 Entra roles: Security Reader for alerts; Audit Reader (Purview) for the audit search. Global Reader covers the reads in this script; Learn lists the least-privileged role for each call on its API page.
 Licence: DLP alert investigation: Microsoft 365 or Office 365 E5/A5, E5 Compliance, or E5 Information Protection and Governance. Audit (Standard) covers 180 days.
@@ -86,7 +86,7 @@ param(
 Set-StrictMode -Version 1.0
 $ErrorActionPreference = 'Stop'
 
-$Scopes = @('SecurityAlert.Read.All', 'AuditLogsQuery.Read.All', 'Files.Read.All', 'Mail.ReadBasic', 'ExchangeMessageTrace.Read.All')
+$Scopes = @('SecurityAlert.Read.All', 'AuditLogsQuery.Read.All', 'Files.Read.All', 'SensitivityLabel.Read', 'Mail.ReadBasic', 'ExchangeMessageTrace.Read.All')
 if (-not $UseExistingConnection) { Connect-MgGraph -Scopes $Scopes -NoWelcome }
 $context = Get-MgContext
 if (-not $context) { throw 'Not connected to Microsoft Graph. Run Connect-MgGraph first or drop -UseExistingConnection.' }
@@ -231,6 +231,49 @@ function Get-LabelReadProblem {
     return @('error', $Message)
 }
 
+function Get-TenantSensitivityLabel {
+    # GET /security/dataSecurityAndGovernance/sensitivityLabels (SensitivityLabel.Read, which always needs admin
+    # consent), following @odata.nextLink through Get-GraphCollection. Invoke-MgGraphRequest only, so no extra module.
+    Get-GraphCollection -Uri "$graph/v1.0/security/dataSecurityAndGovernance/sensitivityLabels"
+}
+
+function ConvertTo-LabelCatalogue {
+    # Label ID (lower case) -> @{ Name; Parent }. Learn documents displayName and name, and no parent property: a
+    # sublabel is listed in its parent's sublabels. A label found inside a parent keeps that parent even if it is also
+    # listed at the top level. As labelNames in web/live/runner.js.
+    param($Labels)
+    $catalogue = @{}
+    $walk = {
+        param($Items, [string]$Parent)
+        foreach ($l in @($Items)) {
+            if ($null -eq $l) { continue }
+            $id = "$(Get-Field $l 'id')".ToLowerInvariant()
+            if (-not $id) { continue }
+            $name = "$(Get-Field $l 'displayName')"
+            if (-not $name) { $name = "$(Get-Field $l 'name')" }
+            if (-not $name) { $name = $id }
+            $keep = if ($Parent) { $Parent } elseif ($catalogue.ContainsKey($id)) { $catalogue[$id].Parent } else { '' }
+            $catalogue[$id] = @{ Name = $name; Parent = $keep }
+            $subs = Get-Field $l 'sublabels'
+            if ($null -ne $subs) { & $walk $subs $name }
+        }
+    }
+    & $walk $Labels ''
+    return $catalogue
+}
+
+function Get-LabelDisplayName {
+    # "Parent / Label" for a label ID, the label's own name for a top-level label, or "Unknown label (<id>)" when the
+    # tenant's label list doesn't have it. '' when there is no list (it couldn't be read).
+    param([string]$Id, $Catalogue)
+    if ($null -eq $Catalogue -or -not $Id) { return '' }
+    $key = $Id.ToLowerInvariant()
+    if (-not $Catalogue.ContainsKey($key)) { return "Unknown label ($Id)" }
+    $hit = $Catalogue[$key]
+    if ($hit.Parent) { return "$($hit.Parent) / $($hit.Name)" }
+    return $hit.Name
+}
+
 function Get-UtcStamp {
     param([int]$DaysAgo = 0)
     (Get-Date).ToUniversalTime().AddDays(-$DaysAgo).ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -304,9 +347,16 @@ if ($DriveId -and $ItemId) {
             return
         }
         $found = @(Get-SensitivityLabelList $r)
-        if (-not $found.Count) { [pscustomobject]@{ sensitivityLabelId = ''; assignmentMethod = ''; state = 'no label' } }
+        # label names: the tenant's label list (SensitivityLabel.Read, admin consent), read once; without it, IDs only
+        $catalogue = $null
+        if ($found.Count) {
+            try { $catalogue = ConvertTo-LabelCatalogue @(Get-TenantSensitivityLabel) }
+            catch { Write-Warning "Step 7: Label names aren't shown, only their IDs. An admin needs to approve SensitivityLabel.Read for the app registration (it always needs admin consent). ($($_.Exception.Message))" }
+        }
+        if (-not $found.Count) { [pscustomobject]@{ label = ''; sensitivityLabelId = ''; assignmentMethod = ''; state = 'no label' } }
         foreach ($l in $found) {
-            [pscustomobject]@{ sensitivityLabelId = Get-Field $l 'sensitivityLabelId'; assignmentMethod = Get-Field $l 'assignmentMethod'; state = 'labelled' }
+            $id = "$(Get-Field $l 'sensitivityLabelId')"
+            [pscustomobject]@{ label = Get-LabelDisplayName $id $catalogue; sensitivityLabelId = $id; assignmentMethod = Get-Field $l 'assignmentMethod'; state = 'labelled' }
         }
     }
 }

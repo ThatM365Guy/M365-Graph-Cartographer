@@ -209,7 +209,7 @@ const MGCLive = (() => {
       }
       if (R.mode === 'live') {
         if (!AUTH.account) { ss.error = 'Sign in first, under Where to run it on the left.'; refresh(); return 'stopped'; }
-        if (!lv.scopes.every(x => AUTH.granted.has(x))) {
+        if (!MGCRunner.requiredScopes(lv).every(x => AUTH.granted.has(x))) {
           const ok = await new Promise(res => { ss.state = 'consent'; ss.consentResolve = res; refresh(); });
           ss.consentResolve = null;
           if (!ok) { ss.state = 'idle'; ss.error = 'Stopped: the permission wasn’t given, so nothing was sent.'; refresh(); return 'stopped'; }
@@ -518,7 +518,9 @@ const MGCLive = (() => {
       const parts = [h('p', {class: 'says'}, lv.says)];
       if (lv.caveat) parts.push(h('p', {class: 'lcav'}, h('b', {}, 'What it can’t see: '), lv.caveat));
       if ((lv.calls || []).length) {
-        parts.push(h('p', {class: 'lscope'}, h('b', {}, 'Permission: '), lv.scopes.map(x => h('code', {}, x)), ' (delegated, read-only). ', lv.whyScope || ''));
+        const opt = MGCRunner.optionalScopes(lv);
+        parts.push(h('p', {class: 'lscope'}, h('b', {}, 'Permission: '), MGCRunner.requiredScopes(lv).map(x => h('code', {}, x)), ' (delegated, read-only)',
+          opt.length ? [', and if an admin has approved it, ', opt.map(x => h('code', {}, x))] : null, '. ', lv.whyScope || ''));
         for (const c of lv.calls) parts.push(h('p', {class: 'lcall'}, h('code', {}, `${c.method} ${c.url}`), c.batch ? ' (sent in batches of up to 20)' : ''));
       }
       for (const k of lv.skip || []) parts.push(h('p', {class: 'lskip'}, h('span', {class: 'chip st-skipped'}, 'not sent'), h('b', {}, k.what), ' ', k.why));
@@ -553,17 +555,21 @@ const MGCLive = (() => {
         const bad = !pca || !AUTH.account ? 'You are signed out. Sign in first, under Where to run it on the left.' : MGCGuard.checkScopes(lv.scopes);
         if (bad) { ss.consentError = bad; setHop(R, 'blocked', 'The permission wasn’t asked for.'); refresh(); return; }
         setHop(R, 'entra', 'Waiting for you in the Microsoft window…');
-        pca.acquireTokenPopup({scopes: lv.scopes, account: AUTH.account, redirectUri: REDIRECT})
+        // only the permissions the step can't run without: an optional one (label names) is fetched without a pop-up
+        const need = MGCRunner.requiredScopes(lv);
+        pca.acquireTokenPopup({scopes: need, account: AUTH.account, redirectUri: REDIRECT})
           .then(() => {
             const f = ss.consentResolve;
             if (AUTH.pca !== pca) { if (f) f(false); return; }   // signed out meanwhile
-            lv.scopes.forEach(x => AUTH.granted.add(x)); setHop(R, 'page', `Permission given: ${lv.scopes.join(', ')}.`); if (f) f(true);
+            need.forEach(x => AUTH.granted.add(x)); setHop(R, 'page', `Permission given: ${need.join(', ')}.`); if (f) f(true);
           })
           .catch(e => { ss.consentError = authText(e); setHop(R, 'page', 'The permission wasn’t given.'); refresh(); });
       }}, 'Continue to Microsoft');
       return h('div', {class: 'consent', role: 'group', 'aria-label': 'Permission needed'},
         h('h5', {}, 'Next, Microsoft will ask you to allow a permission'),
-        h('p', {}, h('b', {}, lv.scopes.join(', ')), ' (delegated, read-only)'),
+        h('p', {}, h('b', {}, MGCRunner.requiredScopes(lv).join(', ')), ' (delegated, read-only)'),
+        MGCRunner.optionalScopes(lv).length ? h('p', {}, h('b', {}, 'Also used if an admin has approved it: '), MGCRunner.optionalScopes(lv).join(', '),
+          '. Microsoft doesn’t ask you for it here. Without it, the step still runs and says what it couldn’t show.') : null,
         h('p', {}, h('b', {}, 'Why this step needs it: '), lv.whyScope || ''),
         h('p', {}, 'It is read-only and delegated: MGC can only see what your account can already see, and it can’t change your files, labels, permissions or settings. Microsoft shows the request in its own window, with the name of the app. Check that it is the app your organisation registered for MGC. If your organisation needs an admin to approve it, Microsoft will say so there.'),
         ss.consentError ? h('p', {class: 'lerr', role: 'alert'}, ss.consentError) : null,
@@ -573,6 +579,7 @@ const MGCLive = (() => {
       const res = ss.result, out = [];
       out.push(h('div', {class: 'lcounts'}, res.counts.map(c => h('div', {class: 'tile'}, h('b', {}, String(c.value)), h('span', {}, c.label)))));
       if (res.empty) out.push(h('p', {class: 'lnote'}, res.empty));
+      for (const n of res.notices || []) out.push(h('p', {class: 'lnote', role: 'status'}, n));
       const problems = res.problems ?? res.errors.length;
       if (res.errors.length && ss.state === 'done') out.push(h('p', {class: 'lerr'}, `${nOf(problems, 'item', 'items')} had a problem: `, res.errors.join(' ')));
       if (res.skipped) out.push(h('p', {class: 'lnote'}, `${nOf(res.skipped, 'item was', 'items were')} skipped and not sent. The table says why.`));

@@ -22,6 +22,9 @@ async function task(t){
           const body = c.body === undefined ? undefined : JSON.parse(fill(JSON.stringify(c.body)));
           const req = {method: c.method, url: GRAPH + fill(c.url), body, scopes: lv.scopes};
           out.push({where: `${s.id} step ${i + 1}`, verdict: G.check(req, allow)});
+          if (lv.lookup && c === lv.calls[0]) {   // the step's lookup goes through the guard like any call
+            out.push({where: `${s.id} step ${i + 1} lookup`, verdict: G.check({method: lv.lookup.method, url: GRAPH + fill(lv.lookup.url), scopes: lv.lookup.scopes}, allow)});
+          }
           if (c.batch) {
             const inner = fill(c.url).replace(/^\/(v1\.0|beta)/, '');
             const b = {method: 'POST', url: GRAPH + c.url.split('/').slice(0, 2).join('/') + '/$batch', scopes: lv.scopes,
@@ -103,7 +106,7 @@ async function task(t){
     }
     case 'runWith': {   // a live block against made-up answers: [{has, status, body}], the first whose `has` is in the address
       const sent = [];
-      const answer = url => { const a = t.answers.find(x => url.includes(x.has)); return a ? {status: a.status, body: a.body} : {status: 404, body: {error: {code: 'itemNotFound', message: 'none'}}}; };
+      const answer = url => { const a = t.answers.find(x => url.includes(x.has)); if (a && a.throws) throw new Error(a.throws); return a ? {status: a.status, body: a.body} : {status: 404, body: {error: {code: 'itemNotFound', message: 'none'}}}; };
       const eng = R.create({allow, sleep: async () => {}, send: async req => {
         if (/\/\$batch$/.test(req.url)) {
           return reply(200, {responses: req.body.requests.map(r => { sent.push('batch ' + r.url); return {id: r.id, ...answer(r.url)}; })});
@@ -113,7 +116,12 @@ async function task(t){
       }});
       const res = await eng.runStep(t.live, {input: t.input, carried: t.carried});
       return {sent, cells: res.rows.map(r => t.live.columns.map(c => R.cell(r, c))), counts: Object.fromEntries(res.counts.map(c => [c.label, c.value])),
-              errors: res.errors, problems: res.problems, skipped: res.skipped, read: res.read, carry: res.carry.map(c => c.key)};
+              errors: res.errors, problems: res.problems, skipped: res.skipped, read: res.read, carry: res.carry.map(c => c.key),
+              notices: res.notices || [], refused: res.refused || null};
+    }
+    case 'scopes': return {required: R.requiredScopes(t.live), optional: R.optionalScopes(t.live), check: G.checkScopes(t.live.scopes)};
+    case 'labelNames': {   // every expected ID through labelNames, one label at a time
+      return Object.keys(t.expected).map(id => R.RULES.labelNames([{sensitivityLabelId: id}], t.list));
     }
     case 'writeScopes': return G.writeScopesIn(t.scopes);
     case 'postNoRetry': {   // a POST is retried on 429 only; a 503 may mean it ran, so it isn't sent twice

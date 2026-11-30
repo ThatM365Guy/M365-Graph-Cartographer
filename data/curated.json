@@ -1,7 +1,7 @@
 {
  "meta": {
   "title": "M365 Graph Cartographer (MGC)",
-  "curatedVersion": "0.11.2",
+  "curatedVersion": "0.11.3",
   "curatedOn": "2026-11-30",
   "phase": "Purview covered in depth from 0.3.0: information protection, records, eDiscovery, audit, privacy and the data security API, with what Graph does not cover.",
   "note": "Hand-written content lives here. The scanner never edits this file; it writes graph-map.json alongside it."
@@ -1403,7 +1403,8 @@
    "mapping": [
     "Apply to a file: POST /drives/{id}/items/{id}/assignSensitivityLabel (metered).",
     "Read from a file: POST /drives/{id}/items/{id}/extractSensitivityLabels (Files.Read.All). extractSensitivityLabels: in a tenant run on 30 Nov 2026 the answer had the labels at the top level ({\"labels\": [...]}), not inside the value wrapper Learn's example shows, so read labels first and value.labels only when labels is missing. Learn says it works only for supported file types: Office files, plus PDF and MP4 when a SharePoint admin has switched them on. In the same run other file types returned 415 Unsupported Media Type and folders 404, so check the file extension before calling it.",
-    "Effective rights and label inheritance: POST /security/dataSecurityAndGovernance/sensitivityLabels/computeRightsAndInheritance (v1.0, SensitivityLabel.Evaluate). Returns the content rights, the inherited label and the labels for each item."
+    "Effective rights and label inheritance: POST /security/dataSecurityAndGovernance/sensitivityLabels/computeRightsAndInheritance (v1.0, SensitivityLabel.Evaluate). Returns the content rights, the inherited label and the labels for each item.",
+    "Label names for the IDs that extractSensitivityLabels returns: join them to GET /security/dataSecurityAndGovernance/sensitivityLabels (SensitivityLabel.Read, which always needs admin consent). Learn documents displayName and name, and no parent property: a sublabel is listed in its parent's sublabels, so show it as \"Parent / Label\". An ID that isn't in the list (a deleted label, say) has no name to show."
    ],
    "docs": "https://learn.microsoft.com/graph/api/resources/security-sensitivitylabel",
    "covers": [
@@ -4281,13 +4282,28 @@
      "live": {
       "says": "Reads the sensitivity labels already on the files you ticked. Doesn't apply or change any label. Sends nothing anywhere except Microsoft Graph.",
       "scopes": [
-       "Files.Read.All"
+       "Files.Read.All",
+       "SensitivityLabel.Read"
       ],
-      "whyScope": "Reading the labels on a file needs Files.Read.All. It is delegated, so MGC only reads files you can already open.",
-      "caveat": "Shows label IDs, not names: match them in the Purview portal. Only files whose type can carry a label are sent: Word, Excel and PowerPoint files, PDF and MP4 (the list on Learn's \"Enable sensitivity labels for files in SharePoint and OneDrive\" page). Folders and other file types are listed as skipped, with no request. Learn notes that this call can refresh the label details SharePoint keeps for a file. It doesn't change the file or its label.",
+      "whyScope": "Reading the labels on a file needs Files.Read.All. It is delegated, so MGC only reads files you can already open. Label names come from the tenant's label list, which needs SensitivityLabel.Read: it always needs an admin to approve it for the app. Without it, step 4 still runs and shows label IDs.",
+      "caveat": "Only files whose type can carry a label are sent: Word, Excel and PowerPoint files, PDF and MP4 (the list on Learn's \"Enable sensitivity labels for files in SharePoint and OneDrive\" page). Folders and other file types are listed as skipped, with no request. Label names come from the tenant's label list, read once per run. Learn notes that reading a file's labels can refresh the label details SharePoint keeps for it. It doesn't change the file or its label.",
       "from": {
        "carry": "files",
        "as": "file"
+      },
+      "lookup": {
+       "method": "GET",
+       "url": "/v1.0/security/dataSecurityAndGovernance/sensitivityLabels",
+       "rows": "value",
+       "as": "labelList",
+       "pages": 5,
+       "what": "the tenant's sensitivity labels",
+       "scopes": [
+        "SensitivityLabel.Read"
+       ],
+       "optional": true,
+       "missing": "Label names aren't shown, only their IDs.",
+       "failNote": "An admin needs to approve SensitivityLabel.Read for the app registration (it always needs admin consent)."
       },
       "calls": [
        {
@@ -4315,6 +4331,14 @@
         "as": "labels",
         "rule": "sensitivityLabels",
         "from": "res"
+       },
+       {
+        "as": "labelName",
+        "rule": "labelNames",
+        "from": [
+         "labels",
+         "labelList"
+        ]
        }
       ],
       "skipWhen": "cantLabel",
@@ -4328,9 +4352,13 @@
         "from": "file.webUrl"
        },
        {
-        "label": "Label IDs",
-        "from": "labels[].sensitivityLabelId",
+        "label": "Label",
+        "from": "labelName",
         "empty": "no label"
+       },
+       {
+        "label": "Label ID",
+        "from": "labels[].sensitivityLabelId"
        },
        {
         "label": "How it was applied",

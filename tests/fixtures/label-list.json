@@ -1,0 +1,24 @@
+{
+ "about": "A tenant's sensitivity labels as GET /security/dataSecurityAndGovernance/sensitivityLabels might return them (fictional). Learn documents id, name, displayName and the sublabels relationship, and no parent property. Highly Confidential's sublabel is also listed at the top level, which Learn neither shows nor rules out: it keeps its parent. Archive has no displayName, so its name is used. expected: the name each side shows for a label ID (labelNames in web/live/runner.js, Get-LabelDisplayName in the scripts).",
+ "value": [
+  {"id": "a1000000-0000-4000-8000-000000000001", "name": "Public", "displayName": "Public", "sublabels": []},
+  {"id": "a1000000-0000-4000-8000-000000000010", "name": "Confidential", "displayName": "Confidential", "isAppliable": false, "sublabels": [
+   {"id": "a1000000-0000-4000-8000-000000000011", "name": "Confidential-Finance", "displayName": "Finance", "sublabels": []},
+   {"id": "a1000000-0000-4000-8000-000000000012", "name": "Confidential-HR", "displayName": "HR", "sublabels": []}
+  ]},
+  {"id": "a1000000-0000-4000-8000-000000000021", "name": "HC-Board", "displayName": "Board only", "sublabels": []},
+  {"id": "a1000000-0000-4000-8000-000000000020", "name": "Highly Confidential", "displayName": "Highly Confidential", "isAppliable": false, "sublabels": [
+   {"id": "a1000000-0000-4000-8000-000000000021", "name": "HC-Board", "displayName": "Board only", "sublabels": []}
+  ]},
+  {"id": "a1000000-0000-4000-8000-000000000030", "name": "Archive"}
+ ],
+ "expected": {
+  "a1000000-0000-4000-8000-000000000001": "Public",
+  "a1000000-0000-4000-8000-000000000010": "Confidential",
+  "a1000000-0000-4000-8000-000000000011": "Confidential / Finance",
+  "A1000000-0000-4000-8000-000000000012": "Confidential / HR",
+  "a1000000-0000-4000-8000-000000000021": "Highly Confidential / Board only",
+  "a1000000-0000-4000-8000-000000000030": "Archive",
+  "a1000000-0000-4000-8000-0000000000ff": "Unknown label (a1000000-0000-4000-8000-0000000000ff)"
+ }
+}
