@@ -312,11 +312,12 @@ class BroadPermissions(unittest.TestCase):
     grantedToV2.siteUser with loginName c:0-.f|rolemanager|spo-grid-all-users/<tenant id>, which step 2 missed."""
 
     def test_fixture_is_fictional(self):
-        text = read_file(PERMISSIONS_FIXTURE)
-        self.assertNotRegex(text, r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "use placeholders for IDs")
-        hosts = set(re.findall(r"https://([^/\"]+)", text)) - {"graph.microsoft.com"}
-        self.assertTrue(hosts and all(h.endswith(".example") for h in hosts), hosts)
-        self.assertEqual(sorted(p["id"] for p in json.loads(text)["value"]), sorted(BROAD_EXPECTED))
+        for path in (PERMISSIONS_FIXTURE, os.path.join(ROOT, "tests", "fixtures", "delta-deep.json")):
+            text = read_file(path)
+            self.assertNotRegex(text, r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", f"{path}: use placeholders for IDs")
+            hosts = set(re.findall(r"https://([^/\"]+)", text)) - {"graph.microsoft.com"}
+            self.assertTrue(hosts and all(h.endswith(".example") for h in hosts), hosts)
+        self.assertEqual(sorted(p["id"] for p in json.loads(read_file(PERMISSIONS_FIXTURE))["value"]), sorted(BROAD_EXPECTED))
 
     def test_same_check_in_every_script_that_filters_permissions(self):
         for name in ("Test-BroadPermission", "Get-GrantedTo"):
@@ -346,6 +347,141 @@ class BroadPermissions(unittest.TestCase):
                 self.assertEqual(got[shape]["eeeu-grant"]["grantedTo"], "Everyone except external users")
                 self.assertEqual(got[shape]["existing-access-link"]["grantedTo"], "Ada Example")
                 self.assertEqual(got[shape]["anyone-link"]["grantedTo"], "")
+
+
+DEEP_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "delta-deep.json")
+DEEP_HELPERS = ["Get-RetryAfter", "Wait-RetryAfter", "Invoke-GraphRead", "Invoke-GetBatch", "Get-DriveTree",
+                "Read-ItemPermission", "Write-ScanLimit"]
+
+# A stand-in for Invoke-MgGraphRequest that serves the saved delta pages and permissions, throttles the first delta GET
+# (429, Retry-After 5), the first batch (503, Retry-After 3) and the first read of item "deep" inside a batch (429,
+# lowercase retry-after 7), and answers 404 for item "x24". Start-Sleep only records how long it was asked to wait.
+DEEP_HARNESS = r"""
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MGC_SCRIPT, [ref]$null, [ref]$null)
+foreach ($name in @('Get-Field', 'Get-GraphCollection', 'Test-BroadPermission', 'Get-GrantedTo') + ($env:MGC_HELPERS -split ',')) {
+    $fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $name }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+}
+Set-StrictMode -Version Latest
+$graph = 'https://graph.microsoft.com'
+$fx = Get-Content -Raw $env:MGC_FIXTURE | ConvertFrom-Json
+$log = @{ slept = [System.Collections.Generic.List[int]]::new(); batches = [System.Collections.Generic.List[object]]::new(); deltaCalls = 0; batchCalls = 0; deepThrottled = $false }
+function Start-Sleep { param([int]$Seconds) $log.slept.Add($Seconds) }
+function Invoke-MgGraphRequest {
+    param($Method, $Uri, $Body, $Headers, $OutputType, [switch]$SkipHttpErrorCheck, $StatusCodeVariable, $ResponseHeadersVariable)
+    $code = 200; $answerHeaders = @{}; $out = $null
+    if ($Method -eq 'GET' -and $Uri -match '/root/delta') {
+        $log.deltaCalls++
+        if ($log.deltaCalls -eq 1) { $code = 429; $answerHeaders = @{ 'Retry-After' = @('5') } }
+        elseif ($Uri -match 'token=page2') { $out = $fx.pages.page2 } else { $out = $fx.pages.start }
+    } elseif ($Method -eq 'POST' -and $Uri -eq "$graph/v1.0/`$batch") {
+        $log.batchCalls++
+        $log.batches.Add(@($Body.requests | ForEach-Object { [pscustomobject]@{ method = $_.method; url = $_.url; hasBody = $_.ContainsKey('body') } }))
+        if ($log.batchCalls -eq 1) { $code = 503; $answerHeaders = @{ 'Retry-After' = @('3') } }
+        else {
+            $responses = foreach ($req in $Body.requests) {
+                $item = ($req.url -split '/')[4]
+                if ($item -eq 'deep' -and -not $log.deepThrottled) { $log.deepThrottled = $true; [pscustomobject]@{ id = $req.id; status = 429; headers = [pscustomobject]@{ 'retry-after' = '7' } } }
+                elseif ($item -eq 'x24') { [pscustomobject]@{ id = $req.id; status = 404; body = [pscustomobject]@{ error = [pscustomobject]@{ message = 'itemNotFound' } } } }
+                else {
+                    $perms = if ($fx.permissions.PSObject.Properties[$item]) { @($fx.permissions.$item) } else { @() }
+                    [pscustomobject]@{ id = $req.id; status = 200; body = [pscustomobject]@{ value = $perms } }
+                }
+            }
+            $out = [pscustomobject]@{ responses = @($responses) }
+        }
+    } else { throw "unexpected request: $Method $Uri" }
+    if ($StatusCodeVariable) { Set-Variable -Name $StatusCodeVariable -Value $code -Scope 1 }
+    if ($ResponseHeadersVariable) { Set-Variable -Name $ResponseHeadersVariable -Value $answerHeaders -Scope 1 }
+    $out
+}
+
+$tree = Get-DriveTree -DriveId 'd1' -MaxItems 0
+$cut = Get-DriveTree -DriveId 'd1' -MaxItems 3
+$tally = @{ failed = 0; limits = [System.Collections.Generic.List[string]]::new() }
+$shared = @($tree.Items | Where-Object Shared)
+$found = @(Read-ItemPermission -DriveId 'd1' -Target $shared -Tally $tally -Batch | ForEach-Object {
+    [pscustomobject]@{ item = $_.Target.Name; path = $_.Target.Path; reason = Test-BroadPermission $_.Permission } })
+$first = @{ slept = @($log.slept); batches = @($log.batches) }
+$log.slept.Clear(); $log.batches.Clear()
+$many = @(0..24 | ForEach-Object { [pscustomobject]@{ Id = "x$_"; Name = "x$_"; Path = '/' } })
+$null = @(Read-ItemPermission -DriveId 'd1' -Target $many -Tally $tally -Batch)
+[ordered]@{
+    items = @($tree.Items | ForEach-Object { [ordered]@{ name = $_.Name; path = $_.Path; depth = $_.Depth; shared = $_.Shared } })
+    truncated = $tree.Truncated
+    cut = [ordered]@{ truncated = $cut.Truncated; names = @($cut.Items | ForEach-Object Name) }
+    found = $found
+    slept = $first.slept
+    batchSizes = @($first.batches | ForEach-Object { $_.Count })
+    methods = @(@($first.batches) + @($log.batches) | ForEach-Object { $_ } | ForEach-Object { $_.method } | Sort-Object -Unique)
+    bodies = @(@($first.batches) + @($log.batches) | ForEach-Object { $_ } | Where-Object hasBody).Count
+    manySizes = @($log.batches | ForEach-Object { $_.Count })
+    failed = $tally.failed
+} | ConvertTo-Json -Depth 6 -Compress
+"""
+
+
+class DeepScan(unittest.TestCase):
+    """-Recurse in copilot-oversharing (step 2) and the full delta walk in sharing-link-audit (steps 3 and 4)."""
+
+    def test_same_helpers_in_both_scripts(self):
+        for name in DEEP_HELPERS:
+            texts = {sid: function_text(read(sid), name) for sid in BROAD_SCRIPTS}
+            self.assertTrue(all(texts.values()), name)
+            self.assertEqual(len(set(texts.values())), 1, f"{name} differs between scripts")
+
+    def test_batch_only_sends_gets(self):
+        """$batch is a POST, so it is allowed only from Invoke-GetBatch, which builds every request inside as a GET with no body."""
+        for s in CURATED["scenarios"]:
+            text = read(s["id"])
+            batch_fn = function_text(text, "Invoke-GetBatch") or ""
+            outside = code_only(text.replace(batch_fn, "")) if batch_fn else code_only(text)
+            self.assertNotIn("$batch')", outside, f"{s['id']}: POST /$batch only from Invoke-GetBatch")
+            if batch_fn:
+                self.assertIn("@{ id = $id; method = 'GET'; url = $pending[$id] }", batch_fn)
+                self.assertNotRegex(code_only(batch_fn), r"\bbody\s*=", "no body inside a batch")
+                self.assertIn("if ($Path.Count -gt 20)", batch_fn)
+
+    def test_parameters_and_help(self):
+        over = read("copilot-oversharing")
+        for p in ("[switch]$Recurse", "[switch]$CheckAllItems", "[int]$MaxItems = 5000", "[int]$MaxDepth = -1"):
+            self.assertIn(p, over)
+        self.assertIn("-Batch:$Recurse", over)   # top level (the default) keeps one GET per item
+        audit = read("sharing-link-audit")
+        for p in ("[Alias('MaxItems')][int]$MaxItemsPerDrive = 5000", "[int]$MaxDepth = -1", "[switch]$CheckAllItems"):
+            self.assertIn(p, audit)
+        for sid in BROAD_SCRIPTS:
+            head = read(sid).split("#>", 1)[0]
+            for words in ("SharePoint Advanced Management", "oversharing assessments", "Microsoft Learn doesn't confirm",
+                          "one permissions read per item", "Path column"):
+                self.assertIn(words, head, f"{sid}: help should say '{words}'")
+            self.assertIn("Write-ScanLimit -Step", read(sid), f"{sid}: say when a limit stopped the scan")
+
+    @unittest.skipUnless(os.environ.get("MGC_SKIP_PWSH") != "1" and shutil.which("pwsh"), "PowerShell 7 is not installed")
+    def test_saved_responses(self):
+        for sid in BROAD_SCRIPTS:
+            env = {**os.environ, "MGC_SCRIPT": script_path(sid), "MGC_FIXTURE": DEEP_FIXTURE, "MGC_HELPERS": ",".join(DEEP_HELPERS)}
+            r = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", DEEP_HARNESS],
+                               capture_output=True, text=True, timeout=120, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr[-3000:])
+            got = json.loads(r.stdout.strip().splitlines()[-1])
+            # every page read, the root and the deleted item left out, the duplicate kept once, paths built from parent IDs
+            self.assertEqual([(i["name"], i["path"], i["depth"], i["shared"]) for i in got["items"]], [
+                ("Finance", "/", 0, False), ("budget.xlsx", "/", 0, True), ("HR", "/", 0, False),
+                ("Payroll", "/Finance", 1, False), ("salaries.xlsx", "/Finance/Payroll", 2, True),
+                ("notes.txt", "/Finance", 1, False), ("policy.docx", "/HR", 1, True)], sid)
+            self.assertFalse(got["truncated"], sid)
+            self.assertEqual(got["cut"], {"truncated": True, "names": ["Finance", "budget.xlsx"]}, sid)
+            self.assertEqual(sorted((f["item"], f["path"], f["reason"]) for f in got["found"] if f["reason"]), [
+                ("budget.xlsx", "/", "Organisation link"),
+                ("salaries.xlsx", "/Finance/Payroll", "Everyone except external users")], sid)
+            self.assertEqual(got["slept"], [5, 3, 7], f"{sid}: waits as Retry-After asks (delta 429, batch 503, request 429)")
+            self.assertEqual(got["batchSizes"], [3, 3, 1], sid)   # the throttled batch is sent again, then only the throttled request
+            self.assertEqual(got["manySizes"], [20, 5], sid)
+            self.assertEqual(got["methods"], ["GET"], sid)
+            self.assertEqual(got["bodies"], 0, sid)
+            self.assertEqual(got["failed"], 1, f"{sid}: the 404 is counted, not dropped")
 
 
 def read_file(path):

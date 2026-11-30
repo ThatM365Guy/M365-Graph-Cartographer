@@ -12,6 +12,7 @@
     "/security/runHuntingQuery": {"call": "POST /security/runHuntingQuery", "why": "As Start-MgSecurityHuntingQuery."},
     "/extractSensitivityLabels": {"call": "POST /drives/{id}/items/{id}/extractSensitivityLabels", "why": "As Invoke-MgExtractDriveItemSensitivityLabel."},
     "/identity/conditionalAccess/evaluate": {"call": "POST /identity/conditionalAccess/evaluate", "why": "As Test-MgIdentityConditionalAccess."},
-    "/search/query": {"call": "POST /search/query", "why": "As Invoke-MgQuerySearch."}
+    "/search/query": {"call": "POST /search/query", "why": "As Invoke-MgQuerySearch."},
+    "/$batch": {"call": "POST /$batch", "runner": false, "why": "JSON batching: up to 20 requests in one call. Scripts send it only from Invoke-GetBatch, which builds every request inside as a GET with no body (tests/test_scripts.py checks this). runner: false because the live runner has its own $batch check, which opens the batch and refuses it unless every request inside is a GET to an allowed path."}
   }
 }

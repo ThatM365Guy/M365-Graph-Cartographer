@@ -6,6 +6,11 @@ What changed in each release of M365 Graph Cartographer. Versions follow [semant
 
 Fixes from the first run of a scenario script in a dev tenant (the Copilot oversharing check). The scripts are marked "Changed since last test" until they are run again.
 
+### New
+
+- **Deep scan for the Copilot oversharing check.** Step 2 still checks the top level of each site's default library by default, because a full scan makes one permissions read per item. `-Recurse` lists the whole library with delta and checks the items it marks as shared, or every item with `-CheckAllItems`. The reads go 20 at a time in a batch of GET requests, and the script waits as asked when Microsoft Graph throttles it. `-MaxItems` (5,000 per site) and `-MaxDepth` limit the scan, and the script says when either one stopped it. A new **Path** column gives each item's folder. Microsoft Learn doesn't confirm that delta marks a file shared directly with Everyone except external users, so the help suggests `-CheckAllItems` when you need to be sure. For tenant-wide reviews, it points to SharePoint Advanced Management and Purview's oversharing assessments.
+- **The sharing link audit** already walks every library. It gains the same guardrails: `-MaxDepth`, `-CheckAllItems`, `-MaxItems` (another name for `-MaxItemsPerDrive`), batched permission reads, waiting when throttled, the Path column, and a warning when a limit or a failed read leaves the result partial.
+
 ### Fixed
 
 - **Site lookup.** `-SiteId contoso.sharepoint.com:/sites/Finance` failed with "Provided identifier is malformed", because `Get-MgSite -SiteId` doesn't accept that form. The five scripts with `-SiteId` (Copilot oversharing, guest and external access, label readiness for Copilot, ROT clean-up, sharing link audit) now read each site with a plain GET to `/sites/{id}`. `-SiteId` also takes the site's full URL (`https://contoso.sharepoint.com/sites/Finance`, even with a page or library on the end) and a site ID. A site ID typed without quotes reaches the script split at its commas; the script joins it back, or stops before signing in and asks for quotes. The PowerShell shown on the guest access and ROT clean-up steps changed the same way.

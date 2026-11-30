@@ -15,11 +15,12 @@ Entra roles: SharePoint Administrator or Global Reader for sites; Reports Reader
 Licence: Microsoft 365 Copilot. SharePoint Advanced Management for its oversharing reports.
 
 What it doesn't do:
-- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): search/query (step 3).
+- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): search/query (step 3), and $batch (step 2 with -Recurse; every request inside it is a GET).
 - It does not apply sensitivity labels (step 4) or change sharing: those changes data, so this script leaves it out.
 - It does not export sharing link URLs.
 - Step 2 keeps anyone and organisation links (not existingAccess or specific-people links) and grants to Everyone or Everyone except external users, matched by loginName (the display name only when a grant has no loginName). Its CSV says why in the Reason column and who in GrantedTo.
-- Step 2 checks only the top-level items in each site's default library, not subfolders or other libraries. 0 rows doesn't mean a site isn't overshared.
+- Step 2 checks only the top-level items in each site's default library unless you add -Recurse, and never other libraries. 0 rows doesn't mean a site isn't overshared.
+- It isn't a tenant-wide oversharing review. For that, use SharePoint Advanced Management (its data access governance reports, including the item-level report on content shared with Everyone except external users) and Microsoft Purview's oversharing assessments (data risk assessments in DSPM).
 - Step 3 runs only in a delegated session: with application permissions the search API also needs a region. With -SiteId it searches only those sites; without it, it searches everything the signed-in user can open.
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.
 
@@ -40,11 +41,26 @@ One or more sites, separated by commas. Each can be the site's address (contoso.
 .PARAMETER MaxItemsPerSite
 Top-level items checked per site in step 2. Default 200. Step 2 looks only at the top level of each site's default library, so 0 rows doesn't mean a site isn't overshared.
 
+.PARAMETER Recurse
+Step 2 checks every item in each site's default library, not just the top level. It lists the library with GET /drives/{id}/root/delta (following @odata.nextLink) and reads permissions 20 at a time in a $batch of GET requests, waiting as asked when Graph throttles (429, 503). Top level is the default because a full scan makes one permissions read per item it checks, which is slow on large libraries and can be throttled. The CSV's Path column gives each item's folder. By default it checks only the items that delta returns with the shared facet. Microsoft Learn doesn't confirm that delta sets that facet on work or school drives, or on a file granted directly to Everyone except external users, so add -CheckAllItems when you need to be sure.
+
+.PARAMETER CheckAllItems
+With -Recurse, reads the permissions of every item, not just those with the shared facet. Slower, but it doesn't depend on that facet.
+
+.PARAMETER MaxItems
+With -Recurse, the most items listed per site. Default 5000. When the listing stops here the script says so, so a partial result isn't shown as complete.
+
+.PARAMETER MaxDepth
+With -Recurse, how many folders below the top level to check (0: the top level only). Default -1: no limit. Deeper items are listed but not checked, and the script says how many.
+
 .PARAMETER SearchText
 What to search for in step 3. Default confidential. That word mostly matches sensitivity label names such as "Confidential (Encrypted)"; a content term such as salary or passport usually finds more. With -SiteId the search is limited to those sites (a path: filter for each); without it, it searches everything the signed-in user can open.
 
 .EXAMPLE
 ./copilot-oversharing.ps1 -SiteId contoso.sharepoint.com:/sites/Finance -SearchText 'salary'
+
+.EXAMPLE
+./copilot-oversharing.ps1 -SiteId contoso.sharepoint.com:/sites/Finance -Recurse -CheckAllItems -MaxItems 20000
 
 .EXAMPLE
 ./copilot-oversharing.ps1 -SiteId 'contoso.sharepoint.com,11111111-2222-3333-4444-555555555555,66666666-7777-8888-9999-000000000000', https://contoso.sharepoint.com/sites/HR
@@ -63,11 +79,18 @@ param(
     [switch]$UseExistingConnection,
     [string[]]$SiteId,
     [int]$MaxItemsPerSite = 200,
+    [switch]$Recurse,
+    [switch]$CheckAllItems,
+    [int]$MaxItems = 5000,
+    [int]$MaxDepth = -1,
     [string]$SearchText = 'confidential'
 )
 
 Set-StrictMode -Version 1.0
 $ErrorActionPreference = 'Stop'
+if (-not $Recurse -and ($CheckAllItems -or $PSBoundParameters.ContainsKey('MaxItems') -or $PSBoundParameters.ContainsKey('MaxDepth'))) {
+    Write-Warning '-CheckAllItems, -MaxItems and -MaxDepth only apply with -Recurse; step 2 checks the top level only.'
+}
 
 function Resolve-SiteId {
     # Turns each -SiteId value into an identifier for GET /sites/{id}, before anything is sent. It accepts
@@ -254,6 +277,151 @@ function Get-GrantedTo {
     $names -join ';'
 }
 
+function Get-RetryAfter {
+    # Reads the Retry-After header (seconds) from response headers, a dictionary or an object, whatever the name's case.
+    param($Headers)
+    if ($null -eq $Headers) { return $null }
+    if ($Headers -is [System.Collections.IDictionary]) {
+        foreach ($k in @($Headers.Keys)) { if ("$k" -eq 'Retry-After') { return "$(@($Headers[$k])[0])" } }
+    } else {
+        foreach ($p in $Headers.PSObject.Properties) { if ($p.Name -eq 'Retry-After') { return "$(@($p.Value)[0])" } }
+    }
+    return $null
+}
+
+function Wait-RetryAfter {
+    # Pauses for Retry-After seconds (Graph sends it with 429 and 503), or backs off 2, 4, 8 ... seconds (at most 60) without it.
+    param($Seconds, [int]$Attempt = 1)
+    $wait = 0
+    if (-not [int]::TryParse("$Seconds", [ref]$wait) -or $wait -lt 1) { $wait = [int][Math]::Min(60, [Math]::Pow(2, $Attempt)) }
+    Write-Information "Microsoft Graph is throttling requests; waiting $wait seconds as it asks." -InformationAction Continue
+    Start-Sleep -Seconds $wait
+}
+
+function Invoke-GraphRead {
+    # One GET, sent again after Retry-After on 429 and 503 (at most 6 tries). Any other error stops with Graph's message.
+    param([Parameter(Mandatory)][string]$Uri, [hashtable]$Headers = @{})
+    for ($attempt = 1; $attempt -le 6; $attempt++) {
+        $code = 0; $answerHeaders = $null
+        $r = Invoke-MgGraphRequest -Method GET -Uri $Uri -Headers $Headers -OutputType PSObject -SkipHttpErrorCheck -StatusCodeVariable 'code' -ResponseHeadersVariable 'answerHeaders'
+        if ([int]$code -notin @(429, 503)) { break }
+        if ($attempt -lt 6) { Wait-RetryAfter (Get-RetryAfter $answerHeaders) $attempt }
+    }
+    if ([int]$code -ge 400) { throw "GET $Uri returned $([int]$code): $(Get-Field (Get-Field $r 'error') 'message')" }
+    $r
+}
+
+function Invoke-GetBatch {
+    # Sends up to 20 GET requests as one POST /$batch. Read-only: every request inside is a GET with no body.
+    # Requests that Graph throttles (429, 503) are sent again after their Retry-After, at most 6 tries.
+    # Returns a hashtable: the request's index ("0", "1" ...) -> its response (id, status, headers, body).
+    param([Parameter(Mandatory)][string[]]$Path)
+    if ($Path.Count -gt 20) { throw 'A batch holds at most 20 requests.' }
+    $pending = [ordered]@{}
+    for ($i = 0; $i -lt $Path.Count; $i++) { $pending["$i"] = $Path[$i] }
+    $done = @{}
+    for ($attempt = 1; $pending.Count -and $attempt -le 6; $attempt++) {
+        $requests = @(foreach ($id in @($pending.Keys)) { @{ id = $id; method = 'GET'; url = $pending[$id] } })
+        $code = 0; $answerHeaders = $null
+        $r = Invoke-MgGraphRequest -Method POST -Uri ($graph + '/v1.0/$batch') -Body @{ requests = $requests } -OutputType PSObject -SkipHttpErrorCheck -StatusCodeVariable 'code' -ResponseHeadersVariable 'answerHeaders'  # read-only, uses POST
+        if ([int]$code -in @(429, 503)) {
+            if ($attempt -lt 6) { Wait-RetryAfter (Get-RetryAfter $answerHeaders) $attempt }
+            continue
+        }
+        if ([int]$code -ge 400) { throw "POST /`$batch returned $([int]$code): $(Get-Field (Get-Field $r 'error') 'message')" }
+        $retryAfter = $null
+        foreach ($answer in @(Get-Field $r 'responses')) {
+            $id = "$(Get-Field $answer 'id')"
+            if (-not $pending.Contains($id)) { continue }
+            if ([int](Get-Field $answer 'status') -in @(429, 503) -and $attempt -lt 6) { $retryAfter = Get-RetryAfter (Get-Field $answer 'headers'); continue }
+            $done[$id] = $answer
+            $pending.Remove($id)
+        }
+        if ($pending.Count -and $attempt -lt 6) { Wait-RetryAfter $retryAfter $attempt }
+    }
+    $done
+}
+
+function Get-DriveTree {
+    # Lists a library with GET /drives/{id}/root/delta, following @odata.nextLink, and stops after -MaxItems items (0: no limit).
+    # Delta doesn't return parentReference.path (Learn), so each item's folder path and depth are built from its parents' IDs.
+    # Returns Items (Id, Name, Path, Depth, Shared, Item) and Truncated (true when -MaxItems stopped the listing).
+    param([Parameter(Mandatory)][string]$DriveId, [int]$MaxItems = 0, [hashtable]$Headers = @{})
+    $byId = [ordered]@{}
+    $truncated = $false
+    $next = "$graph/v1.0/drives/$DriveId/root/delta"
+    while ($next -and -not $truncated) {
+        $page = Invoke-GraphRead -Uri $next -Headers $Headers
+        foreach ($item in @(Get-Field $page 'value')) {
+            if ($null -eq $item) { continue }
+            $id = "$(Get-Field $item 'id')"
+            if ($MaxItems -gt 0 -and -not $byId.Contains($id) -and $byId.Count -ge $MaxItems) { $truncated = $true; break }
+            $byId[$id] = $item   # Learn: an item can appear more than once; the last one is its current state
+        }
+        $next = Get-Field $page '@odata.nextLink'
+    }
+    $items = foreach ($id in @($byId.Keys)) {
+        $item = $byId[$id]
+        if ((Get-Field $item 'root') -or (Get-Field $item 'deleted')) { continue }
+        $folders = [System.Collections.Generic.List[string]]::new()
+        $complete = $true
+        $parent = "$(Get-Field (Get-Field $item 'parentReference') 'id')"
+        while ($parent) {
+            if (-not $byId.Contains($parent)) { $complete = $false; break }   # the parent wasn't listed (a -MaxItems stop)
+            $folder = $byId[$parent]
+            if (Get-Field $folder 'root') { break }
+            $folders.Insert(0, "$(Get-Field $folder 'name')")
+            if ($folders.Count -gt 400) { $complete = $false; break }   # a loop in the data, not a real folder tree
+            $parent = "$(Get-Field (Get-Field $folder 'parentReference') 'id')"
+        }
+        $names = if ($item -is [System.Collections.IDictionary]) { @($item.Keys) } else { @($item.PSObject.Properties.Name) }
+        [pscustomobject]@{
+            Id = $id
+            Name = "$(Get-Field $item 'name')"
+            Path = if ($complete) { '/' + ($folders -join '/') } else { '(folder not listed)/' + ($folders -join '/') }
+            Depth = $folders.Count
+            Shared = [bool](Get-Field $item 'shared') -or [bool](@($names) -match 'sharedChanged')
+            Item = $item
+        }
+    }
+    [pscustomobject]@{ Items = @($items); Truncated = $truncated }
+}
+
+function Read-ItemPermission {
+    # Reads each item's permissions and returns one object per permission (Target, Permission). With -Batch the reads go
+    # 20 at a time in a GET-only $batch; without it, one GET per item. A read that fails adds 1 to $Tally.failed.
+    param([Parameter(Mandatory)][string]$DriveId, [object[]]$Target, [Parameter(Mandatory)][hashtable]$Tally, [switch]$Batch)
+    $Target = @($Target | Where-Object { $null -ne $_ })
+    if (-not $Batch) {
+        foreach ($t in $Target) {
+            try {
+                foreach ($p in Get-GraphCollection -Uri "$graph/v1.0/drives/$DriveId/items/$($t.Id)/permissions") { [pscustomobject]@{ Target = $t; Permission = $p } }
+            } catch { $Tally.failed++; Write-Verbose "$($t.Name): $($_.Exception.Message)" }
+        }
+        return
+    }
+    for ($i = 0; $i -lt $Target.Count; $i += 20) {
+        $chunk = @($Target[$i..([Math]::Min($i + 20, $Target.Count) - 1)])
+        $answers = Invoke-GetBatch -Path @($chunk | ForEach-Object { "/drives/$DriveId/items/$($_.Id)/permissions" })
+        for ($k = 0; $k -lt $chunk.Count; $k++) {
+            $answer = $answers["$k"]
+            if ($null -eq $answer -or [int](Get-Field $answer 'status') -ge 400) { $Tally.failed++; continue }
+            $body = Get-Field $answer 'body'
+            $perms = @(Get-Field $body 'value')
+            $more = Get-Field $body '@odata.nextLink'
+            if ($more) { $perms += @(Get-GraphCollection -Uri $more) }
+            foreach ($p in $perms) { if ($null -ne $p) { [pscustomobject]@{ Target = $chunk[$k]; Permission = $p } } }
+        }
+    }
+}
+
+function Write-ScanLimit {
+    # Says when a step's result is partial (a limit, a failed read or a library that couldn't be listed), so it isn't read as complete.
+    param([string]$Step, [hashtable]$Tally)
+    foreach ($l in $Tally.limits) { Write-Warning "$Step is partial. $l" }
+    if ($Tally.failed) { Write-Warning "$Step is partial. $($Tally.failed) permission reads failed." }
+}
+
 function Get-TargetSite {
     param([string[]]$SiteId)
     if ($SiteId) {
@@ -268,23 +436,44 @@ function Get-TargetSite {
 # Step 1: GET /sites/getAllSites (or the sites named with -SiteId)
 $sites = @(Invoke-ReadStep '1-sites' { Get-TargetSite -SiteId $SiteId | Select-Object @{n = 'Id'; e = { Get-Field $_ 'id' } }, @{n = 'Name'; e = { Get-Field $_ 'displayName' } }, @{n = 'WebUrl'; e = { Get-Field $_ 'webUrl' } } })
 
-# Step 2: GET /drives/{id}/items/{id}/permissions (links and grants on each site's top-level items)
+# Step 2: GET /drives/{id}/items/{id}/permissions (links and grants on each site's top-level items, or on every item with -Recurse)
+$scan = @{ failed = 0; listed = 0; checked = 0; limits = [System.Collections.Generic.List[string]]::new() }
+$stepNote = if (-not $Recurse) { 'checked top-level items in the default library only' }
+    elseif ($CheckAllItems) { 'deep scan: every item in the default library' }
+    else { 'deep scan: default-library items with the shared facet' }
 $null = Invoke-ReadStep '2-broad-permissions' {
     foreach ($s in $sites) {
         try { $drive = Get-MgSiteDefaultDrive -SiteId $s.Id } catch { Write-Verbose "$($s.WebUrl): no default library"; continue }
-        foreach ($item in Get-MgDriveItemChild -DriveId $drive.Id -DriveItemId 'root' -Top $MaxItemsPerSite) {
-            # Raw JSON, so Test-BroadPermission sees loginName on every identity (siteUser, user, group, siteGroup).
-            foreach ($p in Get-GraphCollection -Uri "$graph/v1.0/drives/$($drive.Id)/items/$($item.Id)/permissions") {
-                $reason = Test-BroadPermission $p
-                if ($reason) {
-                    $link = Get-Field $p 'link'
-                    [pscustomobject]@{ Site = $s.Name; Item = $item.Name; Reason = $reason; GrantedTo = Get-GrantedTo $p; LinkScope = Get-Field $link 'scope'; LinkType = Get-Field $link 'type'
+        try {
+            if ($Recurse) {
+                # GET /drives/{id}/root/delta lists every item; the permission reads then go 20 at a time in a GET-only $batch.
+                $tree = Get-DriveTree -DriveId $drive.Id -MaxItems $MaxItems
+                if ($tree.Truncated) { $scan.limits.Add("$($s.Name): the listing stopped at -MaxItems $MaxItems, so later items weren't checked.") }
+                $targets = @($tree.Items | Where-Object { $MaxDepth -lt 0 -or $_.Depth -le $MaxDepth })
+                $deeper = $tree.Items.Count - $targets.Count
+                if ($deeper) { $scan.limits.Add("$($s.Name): $deeper items deeper than -MaxDepth $MaxDepth weren't checked.") }
+                if (-not $CheckAllItems) { $targets = @($targets | Where-Object Shared) }
+                $scan.listed += $tree.Items.Count
+            } else {
+                $targets = @(Get-MgDriveItemChild -DriveId $drive.Id -DriveItemId 'root' -Top $MaxItemsPerSite | ForEach-Object { [pscustomobject]@{ Id = $_.Id; Name = $_.Name; Path = '/' } })
+                if ($targets.Count -ge $MaxItemsPerSite) { $scan.limits.Add("$($s.Name): stopped at -MaxItemsPerSite $MaxItemsPerSite top-level items; there may be more.") }
+            }
+        } catch { $scan.limits.Add("$($s.Name): the library couldn't be listed ($($_.Exception.Message))."); continue }
+        $scan.checked += $targets.Count
+        # Raw JSON, so Test-BroadPermission sees loginName on every identity (siteUser, user, group, siteGroup).
+        foreach ($r in Read-ItemPermission -DriveId $drive.Id -Target $targets -Tally $scan -Batch:$Recurse) {
+            $p = $r.Permission
+            $reason = Test-BroadPermission $p
+            if ($reason) {
+                $link = Get-Field $p 'link'
+                [pscustomobject]@{ Site = $s.Name; Path = $r.Target.Path; Item = $r.Target.Name; Reason = $reason; GrantedTo = Get-GrantedTo $p; LinkScope = Get-Field $link 'scope'; LinkType = Get-Field $link 'type'
                         Roles = (@(Get-Field $p 'roles') -join ';'); Expires = Get-Field $p 'expirationDateTime' }
-                }
             }
         }
     }
-} -Note 'checked top-level items in the default library only'
+} -Note $stepNote
+if ($Recurse) { Write-Information ('Step 2 deep scan: {0} items listed, {1} checked.' -f $scan.listed, $scan.checked) -InformationAction Continue }
+Write-ScanLimit -Step 'Step 2' -Tally $scan
 
 # Step 3: POST /search/query (entityTypes: driveItem) (read-only, uses POST)
 if ($appOnly) { Write-Skip 'Step 3 runs in a delegated session only (app-only search needs a region).' }

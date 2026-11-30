@@ -1,0 +1,36 @@
+{
+  "_about": "Saved responses for the deep scan (-Recurse) in copilot-oversharing.ps1 and sharing-link-audit.ps1: two pages of GET /drives/{id}/root/delta and the permissions of three items. Fictional: placeholder IDs, .example hosts. tests/test_scripts.py serves them through a stand-in Invoke-MgGraphRequest and throttles some requests to check Retry-After.",
+  "pages": {
+    "start": {
+      "value": [
+        { "id": "root", "name": "root", "root": {}, "folder": { "childCount": 2 } },
+        { "id": "A", "name": "Finance", "folder": { "childCount": 2 }, "parentReference": { "driveId": "d1", "id": "root" } },
+        { "id": "top", "name": "budget.xlsx", "file": {}, "shared": { "scope": "organization" }, "parentReference": { "driveId": "d1", "id": "root" } },
+        { "id": "B", "name": "HR", "folder": { "childCount": 1 }, "parentReference": { "driveId": "d1", "id": "root" } }
+      ],
+      "@odata.nextLink": "https://graph.microsoft.com/v1.0/drives/d1/root/delta?token=page2"
+    },
+    "page2": {
+      "value": [
+        { "id": "Sub", "name": "Payroll", "folder": { "childCount": 1 }, "parentReference": { "driveId": "d1", "id": "A" } },
+        { "id": "deep", "name": "salaries.xlsx", "file": {}, "shared": {}, "parentReference": { "driveId": "d1", "id": "Sub" } },
+        { "id": "a2", "name": "notes.txt", "file": {}, "parentReference": { "driveId": "d1", "id": "A" } },
+        { "id": "gone", "name": "old.txt", "deleted": { "state": "deleted" }, "parentReference": { "driveId": "d1", "id": "A" } },
+        { "id": "top", "name": "budget.xlsx", "file": {}, "shared": { "scope": "organization" }, "parentReference": { "driveId": "d1", "id": "root" } },
+        { "id": "b1", "name": "policy.docx", "file": {}, "@microsoft.graph.sharedChanged": "True", "parentReference": { "driveId": "d1", "id": "B" } }
+      ],
+      "@odata.deltaLink": "https://graph.microsoft.com/v1.0/drives/d1/root/delta?token=latest"
+    }
+  },
+  "permissions": {
+    "top": [
+      { "id": "org", "roles": ["read"], "link": { "scope": "organization", "type": "view", "webUrl": "https://tenant.example/:x:/s/Finance/<token>" }, "grantedToIdentitiesV2": [] }
+    ],
+    "deep": [
+      { "id": "eeeu", "roles": ["read"], "grantedToV2": { "siteUser": { "displayName": "Everyone except external users", "id": "11", "loginName": "c:0-.f|rolemanager|spo-grid-all-users/<tenant-id>" } } }
+    ],
+    "b1": [
+      { "id": "people", "roles": ["read"], "link": { "scope": "users", "type": "view" }, "grantedToIdentitiesV2": [ { "user": { "displayName": "Ada Example", "id": "<user-id>" } } ] }
+    ]
+  }
+}
