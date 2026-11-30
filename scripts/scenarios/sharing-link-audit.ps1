@@ -44,7 +44,7 @@ The most items listed per library in step 3 (alias -MaxItems). Default 5000. Ste
 How many folders below the top level of each library to keep in step 3 (0: the top level only). Default -1: no limit. Deeper items are listed but not checked, and the script says how many. The CSVs' Path column gives each item's folder.
 
 .PARAMETER CheckAllItems
-Step 4 reads the permissions of every item, not just those that delta returns with the shared facet or a sharing change. Microsoft Learn doesn't confirm that delta sets the shared facet on a file granted directly to Everyone except external users, so use this when you need to be sure. Step 4 makes one permissions read per item (sent 20 at a time in a $batch of GET requests), so this is slow on large libraries.
+Step 4 reads the permissions of every item, not just those that delta returns with the shared facet or a sharing change. Microsoft Learn doesn't confirm that delta sets the shared facet on a file granted directly to Everyone except external users. In a dev-tenant test on 30 Nov 2026, delta did set it for a file shared directly with Everyone except external users. One tenant isn't proof, so use this when you need to be sure. Step 4 makes one permissions read per item (sent 20 at a time in a $batch of GET requests), so this is slow on large libraries.
 
 .PARAMETER Days
 How far back to search the audit log. Default 30.

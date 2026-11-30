@@ -5,7 +5,7 @@
   "curatedOn": "2026-11-30",
   "phase": "Purview covered in depth from 0.3.0: information protection, records, eDiscovery, audit, privacy and the data security API, with what Graph does not cover.",
   "note": "Hand-written content lives here. The scanner never edits this file; it writes graph-map.json alongside it.",
-  "generatedAt": "2026-11-30T13:24:44+00:00",
+  "generatedAt": "2026-11-30T13:32:27+00:00",
   "scan": {
    "at": "2026-11-28T21:52:10+00:00",
    "v1EntityTypes": 1264,
@@ -97420,7 +97420,7 @@
     {
      "node": "permission",
      "do": "List the permissions on each site's files and keep anyone and organisation links, and grants to Everyone or Everyone except external users. The script checks the top level of the default library; with -Recurse it checks every item.",
-     "note": "A full scan makes one permissions read per item, so the script sends them 20 at a time in a batch of GET requests and stops at -MaxItems, saying so. Learn doesn't confirm that delta marks a file granted directly to Everyone except external users as shared, so -CheckAllItems reads every item. For tenant-wide reviews, use SharePoint Advanced Management or Purview's oversharing assessments.",
+     "note": "A full scan makes one permissions read per item, so the script sends them 20 at a time in a batch of GET requests and stops at -MaxItems, saying so. Learn doesn't confirm that delta marks a file granted directly to Everyone except external users as shared; it did in a dev-tenant test on 30 Nov 2026. -CheckAllItems reads every item when you need to be sure. For tenant-wide reviews, use SharePoint Advanced Management or Purview's oversharing assessments.",
      "ps": "Get-MgDriveItemPermission -DriveId $driveId -DriveItemId $itemId -All",
      "live": {
       "says": "Reads who has access to the top level of each ticked site's main document library, including sharing links. Changes nothing. Sends nothing anywhere except Microsoft Graph.",

@@ -3997,7 +3997,7 @@
     {
      "node": "permission",
      "do": "List the permissions on each site's files and keep anyone and organisation links, and grants to Everyone or Everyone except external users. The script checks the top level of the default library; with -Recurse it checks every item.",
-     "note": "A full scan makes one permissions read per item, so the script sends them 20 at a time in a batch of GET requests and stops at -MaxItems, saying so. Learn doesn't confirm that delta marks a file granted directly to Everyone except external users as shared, so -CheckAllItems reads every item. For tenant-wide reviews, use SharePoint Advanced Management or Purview's oversharing assessments.",
+     "note": "A full scan makes one permissions read per item, so the script sends them 20 at a time in a batch of GET requests and stops at -MaxItems, saying so. Learn doesn't confirm that delta marks a file granted directly to Everyone except external users as shared; it did in a dev-tenant test on 30 Nov 2026. -CheckAllItems reads every item when you need to be sure. For tenant-wide reviews, use SharePoint Advanced Management or Purview's oversharing assessments.",
      "ps": "Get-MgDriveItemPermission -DriveId $driveId -DriveItemId $itemId -All",
      "live": {
       "says": "Reads who has access to the top level of each ticked site's main document library, including sharing links. Changes nothing. Sends nothing anywhere except Microsoft Graph.",
