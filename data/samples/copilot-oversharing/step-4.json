@@ -1,21 +1,18 @@
 {
- "about": "Step 4, labels: the labels on each file. One file is locked (423).",
+ "about": "Step 4, labels: the labels on each file, in the shape Microsoft Graph really answers with ({\"labels\": [...]} at the top level; Learn's example wraps it in value). One file is locked (423). On the Board site the CSV file, the folder and the PNG image are skipped without a request, and the PDF answers 415, as it does when PDF label support is off in the tenant.",
  "responses": [
   {
    "method": "POST",
    "path": "/v1.0/drives/b!hb-finance/items/01HBFINANCE000/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": [
-      {
-       "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-00000000c0f1",
-       "assignmentMethod": "standard",
-       "tenantId": "00000000-0000-4000-8000-0000000000aa"
-      }
-     ]
-    }
+    "labels": [
+     {
+      "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-00000000c0f1",
+      "assignmentMethod": "standard",
+      "tenantId": "00000000-0000-4000-8000-0000000000aa"
+     }
+    ]
    }
   },
   {
@@ -23,10 +20,7 @@
    "path": "/v1.0/drives/b!hb-finance/items/01HBFINANCE001/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": []
-    }
+    "labels": []
    }
   },
   {
@@ -34,10 +28,7 @@
    "path": "/v1.0/drives/b!hb-finance/items/01HBFINANCE002/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": []
-    }
+    "labels": []
    }
   },
   {
@@ -45,16 +36,13 @@
    "path": "/v1.0/drives/b!hb-hr-hub/items/01HBHRHUB000/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": [
-      {
-       "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-0000000000ac",
-       "assignmentMethod": "privileged",
-       "tenantId": "00000000-0000-4000-8000-0000000000aa"
-      }
-     ]
-    }
+    "labels": [
+     {
+      "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-0000000000ac",
+      "assignmentMethod": "privileged",
+      "tenantId": "00000000-0000-4000-8000-0000000000aa"
+     }
+    ]
    }
   },
   {
@@ -73,16 +61,13 @@
    "path": "/v1.0/drives/b!hb-hr-hub/items/01HBHRHUB002/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": [
-      {
-       "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-00000000c0f1",
-       "assignmentMethod": "standard",
-       "tenantId": "00000000-0000-4000-8000-0000000000aa"
-      }
-     ]
-    }
+    "labels": [
+     {
+      "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-00000000c0f1",
+      "assignmentMethod": "standard",
+      "tenantId": "00000000-0000-4000-8000-0000000000aa"
+     }
+    ]
    }
   },
   {
@@ -90,10 +75,7 @@
    "path": "/v1.0/drives/b!hb-hr-hub/items/01HBHRHUB003/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": []
-    }
+    "labels": []
    }
   },
   {
@@ -101,16 +83,13 @@
    "path": "/v1.0/drives/b!hb-project-larch/items/01HBPROJECTLARCH000/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": [
-      {
-       "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-0000000000ac",
-       "assignmentMethod": "privileged",
-       "tenantId": "00000000-0000-4000-8000-0000000000aa"
-      }
-     ]
-    }
+    "labels": [
+     {
+      "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-0000000000ac",
+      "assignmentMethod": "privileged",
+      "tenantId": "00000000-0000-4000-8000-0000000000aa"
+     }
+    ]
    }
   },
   {
@@ -118,10 +97,7 @@
    "path": "/v1.0/drives/b!hb-project-larch/items/01HBPROJECTLARCH001/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": []
-    }
+    "labels": []
    }
   },
   {
@@ -129,15 +105,45 @@
    "path": "/v1.0/drives/b!hb-sales-emea/items/01HBSALESEMEA000/extractSensitivityLabels",
    "status": 200,
    "body": {
-    "value": {
-     "@odata.type": "#microsoft.graph.extractSensitivityLabelsResult",
-     "labels": [
-      {
-       "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-0000000009e1",
-       "assignmentMethod": "standard",
-       "tenantId": "00000000-0000-4000-8000-0000000000aa"
-      }
-     ]
+    "labels": [
+     {
+      "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-0000000009e1",
+      "assignmentMethod": "standard",
+      "tenantId": "00000000-0000-4000-8000-0000000000aa"
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/v1.0/drives/b!hb-board/items/01HBBOARD000/extractSensitivityLabels",
+   "status": 200,
+   "body": {
+    "labels": [
+     {
+      "sensitivityLabelId": "c0a8f1e2-0000-4000-8000-00000000c0f1",
+      "assignmentMethod": "standard",
+      "tenantId": "00000000-0000-4000-8000-0000000000aa"
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/v1.0/drives/b!hb-board/items/01HBBOARD001/extractSensitivityLabels",
+   "status": 200,
+   "body": {
+    "labels": []
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/v1.0/drives/b!hb-board/items/01HBBOARD005/extractSensitivityLabels",
+   "status": 415,
+   "body": {
+    "error": {
+     "code": "unsupportedMediaType",
+     "message": "Sample: label support for this file type is not turned on."
     }
    }
   }

@@ -260,11 +260,33 @@ SCOPE_RX = re.compile(r"^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.Read(\.All)?$"
 WRITE_WORDS = re.compile(r"(^|[.-])(ReadWrite|Write|Send|Manage|FullControl|Create|Delete|Update)([.-]|$)", re.I)
 PLACEHOLDER_RX = re.compile(r"\{([A-Za-z0-9_.]+)\}")
 LIVE_KEYS = {"says", "scopes", "whyScope", "caveat", "input", "from", "calls", "columns", "counts", "carry", "skip", "notes",
-             "derive", "unique", "show"}
+             "derive", "unique", "show", "skipWhen"}
 # The rules a live block can apply to its rows (live.derive); the same names as RULES in web/live/runner.js.
-DERIVE_RULES = {"broadPermission", "grantedTo", "stripHighlights", "siteOf"}
-CALL_KEYS = {"method", "url", "body", "rows", "as", "batch", "pages", "pageBy", "format", "what", "keepEmpty", "perItemErrors"}
-CARRY_KEYS = {"name", "key", "label", "keep", "tick", "max", "help"}
+DERIVE_RULES = {"broadPermission", "grantedTo", "stripHighlights", "siteOf", "fileExtension", "labelSkipReason", "sensitivityLabels"}
+CALL_KEYS = {"method", "url", "body", "rows", "as", "batch", "pages", "pageBy", "format", "what", "keepEmpty", "perItemErrors", "notes"}
+CARRY_KEYS = {"name", "key", "label", "keep", "tick", "max", "help", "tickOnly"}
+
+
+def _where_ok(w) -> bool:
+    """A `where`: {field, is} or {field, exists}, or a non-empty list of them (all must hold)."""
+    if isinstance(w, list):
+        return bool(w) and all(_where_ok(x) for x in w)
+    return isinstance(w, dict) and "field" in w and set(w) <= {"field", "is", "exists"}
+
+
+def notes_ok(notes) -> bool:
+    """`notes` maps an HTTP status to plain text, or to a list of {when, text} tried in order ({text} alone is the fallback)."""
+    if not isinstance(notes, dict):
+        return False
+    for k, v in notes.items():
+        if not re.fullmatch(r"\d{3}", str(k)):
+            return False
+        if isinstance(v, str):
+            continue
+        if not (isinstance(v, list) and v and all(isinstance(x, dict) and isinstance(x.get("text"), str) and set(x) <= {"when", "text"}
+                                                  and ("when" not in x or _where_ok(x["when"])) for x in v)):
+            return False
+    return True
 
 
 def load_allowlist(root: str = ROOT) -> dict:
@@ -349,6 +371,30 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                     if frm["carry"] not in carries:
                         errors.append(f"{where}: carries '{frm['carry']}' but no earlier step carries it forward")
                     names.add(frm["as"])
+            derive = lv.get("derive", [])
+            if not isinstance(derive, list):
+                errors.append(f"{where}: 'derive' must be a list")
+                derive = []
+            before, bad = set(), set()
+            for d in derive:
+                ok = (isinstance(d, dict) and {"as", "rule", "from"} <= set(d) <= {"as", "rule", "from", "before"}
+                      and all(isinstance(d[k], str) for k in ("as", "rule", "from")) and d.get("before", True) is True)
+                if not ok:
+                    errors.append(f"{where}: each 'derive' entry is {{as, rule, from}}, with before: true for one that runs before the calls")
+                    bad.add(id(d))
+                elif d["rule"] not in DERIVE_RULES:
+                    errors.append(f"{where}: derive rule '{d['rule']}' is not one the runner has ({', '.join(sorted(DERIVE_RULES))})")
+                    bad.add(id(d))
+                elif d.get("before"):
+                    if d["from"].split(".")[0].split("[")[0] not in names:
+                        errors.append(f"{where}: derive '{d['as']}' runs before the calls, so it can only read what the step has then")
+                    elif not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", d["as"]) or d["as"] in names:
+                        errors.append(f"{where}: derive 'as' must be a new name, not '{d['as']}'")
+                    else:
+                        names.add(d["as"])
+                        before.add(d["as"])
+            if "skipWhen" in lv and lv["skipWhen"] not in before:
+                errors.append(f"{where}: 'skipWhen' names a field from a derive entry with before: true")
             for j, c in enumerate(calls, 1):
                 cw = f"{where} call {j}"
                 if not isinstance(c, dict):
@@ -384,26 +430,21 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                     errors.append(f"{cw}: 'pageBy' can only be 'search'")
                 if c.get("format") not in (None, "csv"):
                     errors.append(f"{cw}: 'format' can only be 'csv'")
+                if "notes" in c and not notes_ok(c["notes"]):
+                    errors.append(f"{cw}: 'notes' maps an HTTP status (such as 404) to plain text, or to a list of {{when, text}}")
                 names.add(c.get("as"))
-            derive = lv.get("derive", [])
-            if not isinstance(derive, list):
-                errors.append(f"{where}: 'derive' must be a list")
-                derive = []
             for d in derive:
-                ok = isinstance(d, dict) and set(d) == {"as", "rule", "from"} and all(isinstance(x, str) for x in d.values())
-                if not ok:
-                    errors.append(f"{where}: each 'derive' entry is {{as, rule, from}}")
-                elif d["rule"] not in DERIVE_RULES:
-                    errors.append(f"{where}: derive rule '{d['rule']}' is not one the runner has ({', '.join(sorted(DERIVE_RULES))})")
-                elif not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", d["as"]) or d["as"] in names:
+                if id(d) in bad or d.get("before"):
+                    continue
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", d["as"]) or d["as"] in names:
                     errors.append(f"{where}: derive 'as' must be a new name, not '{d['as']}'")
                 else:
                     names.add(d["as"])
             if "unique" in lv and not (isinstance(lv["unique"], str) and lv["unique"]):
                 errors.append(f"{where}: 'unique' is the path of the value that makes a row unique")
             show = lv.get("show")
-            if show is not None and not (isinstance(show, dict) and isinstance(show.get("where"), dict) and set(show) <= {"where", "empty"}
-                                         and isinstance(show.get("empty", ""), str)):
+            if show is not None and not (isinstance(show, dict) and show and set(show) <= {"where", "empty"}
+                                         and ("where" not in show or _where_ok(show["where"])) and isinstance(show.get("empty", ""), str)):
                 errors.append(f"{where}: 'show' is {{where, empty}}: the rows the table and export show, and what to say when none match")
             if calls:
                 cols = lv.get("columns")
@@ -418,15 +459,18 @@ def live_problems(graph_map: dict, allow: dict) -> list:
             for k in skip:
                 if not (isinstance(k, dict) and k.get("what") and k.get("why")):
                     errors.append(f"{where}: each 'skip' entry needs 'what' and 'why'")
-            notes = lv.get("notes") or {}
-            if not isinstance(notes, dict) or not all(re.fullmatch(r"\d{3}", str(k)) and isinstance(v, str) for k, v in notes.items()):
-                errors.append(f"{where}: 'notes' maps an HTTP status (such as 403) to plain text")
+            if not notes_ok(lv.get("notes") or {}):
+                errors.append(f"{where}: 'notes' maps an HTTP status (such as 403) to plain text, or to a list of {{when, text}}")
             cr = lv.get("carry")
             if cr is not None:
                 if not isinstance(cr, dict) or not {"name", "key", "keep"} <= set(cr) or set(cr) - CARRY_KEYS or not isinstance(cr["name"], str):
-                    errors.append(f"{where}: 'carry' needs name, key and keep (and may have label, tick, max, help)")
+                    errors.append(f"{where}: 'carry' needs name, key and keep (and may have label, tick, max, help, tickOnly)")
                 else:
                     carries.add(cr["name"])
+                    only = cr.get("tickOnly")
+                    if only is not None and not (isinstance(only, dict) and set(only) == {"label", "rule"} and isinstance(only["label"], str)
+                                                 and only["label"].strip() and only["rule"] in DERIVE_RULES):
+                        errors.append(f"{where}: carry 'tickOnly' is {{label, rule}}, with a rule the runner has")
     return errors
 
 

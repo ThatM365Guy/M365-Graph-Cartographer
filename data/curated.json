@@ -1,7 +1,7 @@
 {
  "meta": {
   "title": "M365 Graph Cartographer (MGC)",
-  "curatedVersion": "0.11.1",
+  "curatedVersion": "0.11.2",
   "curatedOn": "2026-11-30",
   "phase": "Purview covered in depth from 0.3.0: information protection, records, eDiscovery, audit, privacy and the data security API, with what Graph does not cover.",
   "note": "Hand-written content lives here. The scanner never edits this file; it writes graph-map.json alongside it."
@@ -1397,11 +1397,12 @@
    "licence": "Purview Information Protection.",
    "limits": [
     "Read-only. Label creation and label policies need Security & Compliance PowerShell.",
-    "v1.0 exposes labels through the data security and governance API. The informationProtection path is beta."
+    "v1.0 exposes labels through the data security and governance API. The informationProtection path is beta.",
+    "extractSensitivityLabels: in a tenant run on 30 Nov 2026 the answer had the labels at the top level ({\"labels\": [...]}), not inside the value wrapper Learn's example shows, so read labels first and value.labels only when labels is missing. Learn says it works only for supported file types: Office files, plus PDF and MP4 when a SharePoint admin has switched them on. In the same run other file types returned 415 Unsupported Media Type and folders 404, so check the file extension before calling it."
    ],
    "mapping": [
     "Apply to a file: POST /drives/{id}/items/{id}/assignSensitivityLabel (metered).",
-    "Read from a file: extractSensitivityLabels.",
+    "Read from a file: POST /drives/{id}/items/{id}/extractSensitivityLabels (Files.Read.All). extractSensitivityLabels: in a tenant run on 30 Nov 2026 the answer had the labels at the top level ({\"labels\": [...]}), not inside the value wrapper Learn's example shows, so read labels first and value.labels only when labels is missing. Learn says it works only for supported file types: Office files, plus PDF and MP4 when a SharePoint admin has switched them on. In the same run other file types returned 415 Unsupported Media Type and folders 404, so check the file extension before calling it.",
     "Effective rights and label inheritance: POST /security/dataSecurityAndGovernance/sensitivityLabels/computeRightsAndInheritance (v1.0, SensitivityLabel.Evaluate). Returns the content rights, the inherited label and the labels for each item."
    ],
    "docs": "https://learn.microsoft.com/graph/api/resources/security-sensitivitylabel",
@@ -4016,7 +4017,10 @@
         "url": "/v1.0/sites/{site.id}/drive",
         "as": "drive",
         "batch": true,
-        "what": "each site's main library"
+        "what": "each site's main library",
+        "notes": {
+         "404": "No default document library: this site has none, so there was nothing to check."
+        }
        },
        {
         "method": "GET",
@@ -4260,7 +4264,11 @@
        ],
        "keep": "hit.resource",
        "max": 50,
-       "help": "Ticked files go to step 4. The first 50 are ticked."
+       "help": "Ticked files go to step 4. The first 50 are ticked. Step 4 sends only files whose type can carry a sensitivity label (Word, Excel, PowerPoint, PDF and MP4) and lists the rest as skipped.",
+       "tickOnly": {
+        "label": "Tick only files that can carry a label",
+        "rule": "labelSkipReason"
+       }
       }
      }
     },
@@ -4268,7 +4276,7 @@
      "node": "sensitivityLabel",
      "do": "Check which labels exist and apply or raise labels on sensitive content.",
      "call": "POST /drives/{id}/items/{id}/assignSensitivityLabel",
-     "note": "assignSensitivityLabel is a metered API, and app-only calls can't replace the content of a labelled file.",
+     "note": "assignSensitivityLabel is a metered API, and app-only calls can't replace the content of a labelled file. extractSensitivityLabels: in a tenant run on 30 Nov 2026 the answer had the labels at the top level ({\"labels\": [...]}), not inside the value wrapper Learn's example shows, so read labels first and value.labels only when labels is missing. Learn says it works only for supported file types: Office files, plus PDF and MP4 when a SharePoint admin has switched them on. In the same run other file types returned 415 Unsupported Media Type and folders 404, so check the file extension before calling it.",
      "psNote": "This step changes data, so the read-only script leaves it out.",
      "live": {
       "says": "Reads the sensitivity labels already on the files you ticked. Doesn't apply or change any label. Sends nothing anywhere except Microsoft Graph.",
@@ -4276,7 +4284,7 @@
        "Files.Read.All"
       ],
       "whyScope": "Reading the labels on a file needs Files.Read.All. It is delegated, so MGC only reads files you can already open.",
-      "caveat": "Shows label IDs, not names: match them in the Purview portal. Learn notes that this call can refresh the label details SharePoint keeps for a file. It doesn't change the file or its label.",
+      "caveat": "Shows label IDs, not names: match them in the Purview portal. Only files whose type can carry a label are sent: Word, Excel and PowerPoint files, PDF and MP4 (the list on Learn's \"Enable sensitivity labels for files in SharePoint and OneDrive\" page). Folders and other file types are listed as skipped, with no request. Learn notes that this call can refresh the label details SharePoint keeps for a file. It doesn't change the file or its label.",
       "from": {
        "carry": "files",
        "as": "file"
@@ -4285,12 +4293,31 @@
        {
         "method": "POST",
         "url": "/v1.0/drives/{file.parentReference.driveId}/items/{file.id}/extractSensitivityLabels",
-        "rows": "value",
         "as": "res",
         "perItemErrors": true,
         "what": "the labels on each file"
        }
       ],
+      "derive": [
+       {
+        "as": "fileType",
+        "rule": "fileExtension",
+        "from": "file",
+        "before": true
+       },
+       {
+        "as": "cantLabel",
+        "rule": "labelSkipReason",
+        "from": "file",
+        "before": true
+       },
+       {
+        "as": "labels",
+        "rule": "sensitivityLabels",
+        "from": "res"
+       }
+      ],
+      "skipWhen": "cantLabel",
       "columns": [
        {
         "label": "File",
@@ -4302,35 +4329,52 @@
        },
        {
         "label": "Label IDs",
-        "from": "res.labels[].sensitivityLabelId",
+        "from": "labels[].sensitivityLabelId",
         "empty": "no label"
        },
        {
         "label": "How it was applied",
-        "from": "res.labels[].assignmentMethod"
+        "from": "labels[].assignmentMethod"
        },
        {
-        "label": "Problem",
-        "from": "_error",
+        "label": "Why not read",
+        "from": "cantLabel",
         "error": true
        }
       ],
       "counts": [
        {
-        "label": "Files checked"
+        "label": "Files checked",
+        "where": {
+         "field": "res",
+         "exists": true
+        }
        },
        {
         "label": "With a label",
         "where": {
-         "field": "res.labels[].sensitivityLabelId",
+         "field": "labels[].sensitivityLabelId",
          "exists": true
         }
        },
        {
         "label": "Without a label",
+        "where": [
+         {
+          "field": "res",
+          "exists": true
+         },
+         {
+          "field": "labels[].sensitivityLabelId",
+          "exists": false
+         }
+        ]
+       },
+       {
+        "label": "Skipped",
         "where": {
-         "field": "res.labels[].sensitivityLabelId",
-         "exists": false
+         "field": "_skipped",
+         "exists": true
         }
        }
       ],
@@ -4341,6 +4385,21 @@
        }
       ],
       "notes": {
+       "415": [
+        {
+         "when": {
+          "field": "fileType",
+          "is": [
+           "pdf",
+           "mp4"
+          ]
+         },
+         "text": "Microsoft Graph says it can't read labels on this file type. Label support for PDF and MP4 files is switched on separately, so it may be switched off in this tenant (a SharePoint admin turns it on with Set-SPOTenant -EnableSensitivityLabelforPDF or -EnableSensitivityLabelForVideoFiles)."
+        },
+        {
+         "text": "Microsoft Graph says it can't read labels on this file type."
+        }
+       ],
        "423": "The file is locked, so its labels could not be read (for example, it uses double key encryption)."
       }
      }
@@ -4357,46 +4416,69 @@
        "Reports.Read.All"
       ],
       "whyScope": "Usage reports need Reports.Read.All. An admin has to approve it for the app, and your account also needs a reports role.",
-      "caveat": "Only users with a Copilot licence are in the report. Names can be hidden if your tenant's report settings conceal user details.",
+      "caveat": "Only users with a Copilot licence are in the report. Names can be hidden if your tenant's report settings conceal user details. The Run page reads the beta version of the report, which Learn documents as JSON from Microsoft Graph itself: in a tenant run on 30 Nov 2026 the v1.0 report answered with a redirect to a download address, which MGC never follows. Beta can change. The script reads the v1.0 report, with prompt counts and active days.",
       "calls": [
        {
         "method": "GET",
-        "url": "/v1.0/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D28')",
-        "format": "csv",
+        "url": "/beta/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D28')",
+        "rows": "value",
         "as": "u",
         "what": "the Copilot usage report"
        }
       ],
+      "show": {
+       "empty": "No users in the report. Only users with a Microsoft 365 Copilot licence are in it, so a tenant with no Copilot licences returns an empty report."
+      },
       "columns": [
        {
         "label": "Name",
         "from": [
-         "u.Display Name",
-         "u.displayName"
+         "u.displayName",
+         "u.Display Name"
         ]
        },
        {
         "label": "User",
         "from": [
-         "u.User Principal Name",
-         "u.userPrincipalName"
+         "u.userPrincipalName",
+         "u.User Principal Name"
         ]
        },
        {
         "label": "Last activity",
         "from": [
-         "u.Last Activity Date",
-         "u.lastActivityDate"
+         "u.lastActivityDate",
+         "u.Last Activity Date"
         ],
         "empty": "none"
        },
        {
-        "label": "Active days",
-        "from": "u.Active Usage Days for all apps"
+        "label": "Copilot Chat",
+        "from": [
+         "u.copilotChatLastActivityDate",
+         "u.Copilot Chat Last Activity Date"
+        ]
        },
        {
-        "label": "Prompts",
-        "from": "u.Prompts submitted for all apps"
+        "label": "Teams",
+        "from": [
+         "u.microsoftTeamsCopilotLastActivityDate",
+         "u.Microsoft Teams Copilot Last Activity Date"
+        ]
+       },
+       {
+        "label": "Word",
+        "from": [
+         "u.wordCopilotLastActivityDate",
+         "u.Word Copilot Last Activity Date"
+        ]
+       },
+       {
+        "label": "Outlook",
+        "from": [
+         "u.outlookCopilotLastActivityDate",
+         "u.Outlook Copilot Last Activity Date"
+        ]
        }
       ],
       "counts": [
@@ -4407,8 +4489,8 @@
         "label": "Used Copilot in the period",
         "where": {
          "field": [
-          "u.Last Activity Date",
-          "u.lastActivityDate"
+          "u.lastActivityDate",
+          "u.Last Activity Date"
          ],
          "exists": true
         }
@@ -4417,15 +4499,16 @@
         "label": "No Copilot activity",
         "where": {
          "field": [
-          "u.Last Activity Date",
-          "u.lastActivityDate"
+          "u.lastActivityDate",
+          "u.Last Activity Date"
          ],
          "exists": false
         }
        }
       ],
       "notes": {
-       "403": "Reading usage reports needs a reports role as well as the permission, for example Reports Reader or AI Administrator. Learn lists Company Administrator, AI Administrator, Exchange Administrator, SharePoint Administrator, Lync Administrator, Teams Service Administrator, Teams Communications Administrator and Reports Reader. Ask an admin to assign one, then run the step again."
+       "403": "Reading usage reports needs a reports role as well as the permission, for example Reports Reader or AI Administrator. Learn lists Company Administrator, AI Administrator, Exchange Administrator, SharePoint Administrator, Lync Administrator, Teams Service Administrator, Teams Communications Administrator and Reports Reader. Ask an admin to assign one, then run the step again.",
+       "302": "Microsoft Graph sent this report as a download from another address, and the Run page never follows a redirect: it only talks to Microsoft Graph. Run the scenario's script, which saves the report as a CSV file, or open the Microsoft 365 Copilot usage report in the Microsoft 365 admin centre."
       }
      }
     }
@@ -4717,7 +4800,8 @@
      "node": "sensitivityLabel",
      "do": "Check the content's label and whether it was downgraded or removed.",
      "call": "POST /drives/{id}/items/{id}/extractSensitivityLabels",
-     "ps": "Invoke-MgExtractDriveItemSensitivityLabel -DriveId $driveId -DriveItemId $itemId  # read-only, uses POST"
+     "ps": "Invoke-MgExtractDriveItemSensitivityLabel -DriveId $driveId -DriveItemId $itemId  # read-only, uses POST",
+     "note": "extractSensitivityLabels: in a tenant run on 30 Nov 2026 the answer had the labels at the top level ({\"labels\": [...]}), not inside the value wrapper Learn's example shows, so read labels first and value.labels only when labels is missing. Learn says it works only for supported file types: Office files, plus PDF and MP4 when a SharePoint admin has switched them on. In the same run other file types returned 415 Unsupported Media Type and folders 404, so check the file extension before calling it."
     },
     {
      "node": "sensitiveType",
@@ -5167,7 +5251,7 @@
      "do": "Read each file's sensitivity label.",
      "call": "POST /drives/{id}/items/{id}/extractSensitivityLabels",
      "permission": "Files.Read.All (delegated and application)",
-     "note": "driveItem has no label property. The call can refresh the stored label metadata; it isn't supported for SharePoint Embedded and returns 423 Locked for double key encrypted files. Read-only, uses POST.",
+     "note": "driveItem has no label property. The call can refresh the stored label metadata; it isn't supported for SharePoint Embedded and returns 423 Locked for double key encrypted files. Read-only, uses POST. extractSensitivityLabels: in a tenant run on 30 Nov 2026 the answer had the labels at the top level ({\"labels\": [...]}), not inside the value wrapper Learn's example shows, so read labels first and value.labels only when labels is missing. Learn says it works only for supported file types: Office files, plus PDF and MP4 when a SharePoint admin has switched them on. In the same run other file types returned 415 Unsupported Media Type and folders 404, so check the file extension before calling it.",
      "ps": "Invoke-MgExtractDriveItemSensitivityLabel -DriveId $driveId -DriveItemId $itemId  # read-only, uses POST"
     },
     {

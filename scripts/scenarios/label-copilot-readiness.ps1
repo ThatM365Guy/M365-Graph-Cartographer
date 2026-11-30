@@ -18,7 +18,7 @@ What it doesn't do:
 - It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): extractSensitivityLabels (step 4). Learn notes it can refresh the label metadata stored for a file; it doesn't change the file or its label..
 - It does not apply or change labels.
 - It doesn't give labelled-versus-unlabelled totals for the tenant: those are in Purview content explorer or the SharePoint Advanced Management sensitivity label report (step 5, outside Graph).
-- Step 4 reads at most -MaxFilesPerSite top-level files per site; double key encrypted files return 423 Locked and are listed as locked.
+- Step 4 reads at most -MaxFilesPerSite top-level items per site. It sends only files whose type can carry a sensitivity label (Word, Excel and PowerPoint files, PDF and MP4); folders and other file types are listed as skipped, with no request. Double key encrypted files return 423 Locked and are listed as locked; a PDF or MP4 that returns 415 may mean label support for that type is switched off in the tenant.
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.
 
 Tested: see scripts/tested.json (the copy you download from the page says whether this exact script has been tested)
@@ -36,7 +36,7 @@ Use the current Connect-MgGraph session instead of signing in again. Use it for 
 One or more sites, separated by commas. Each can be the site's address (contoso.sharepoint.com:/sites/Finance), its full URL (https://contoso.sharepoint.com/sites/Finance) or its site ID in quotes ('contoso.sharepoint.com,<site-collection-id>,<web-id>'). Without quotes PowerShell splits a site ID at its commas: the script joins it back when it can, and otherwise stops and asks for quotes. Without -SiteId the script reads every site, which only works in an app-only session.
 
 .PARAMETER MaxFilesPerSite
-Top-level files read per site in step 4. Default 100.
+Top-level items (files and folders) read per site in step 4. Default 100.
 
 .EXAMPLE
 ./label-copilot-readiness.ps1 -SiteId contoso.sharepoint.com:/sites/Finance
@@ -189,6 +189,65 @@ function Write-Skip {
     Write-Information "Skipped: $Text" -InformationAction Continue
 }
 
+function Get-FileExtension {
+    # The extension of a drive item's name, lower case, or '' when it has none. Search can return a name without
+    # the extension, so the last segment of webUrl is the fallback. As fileExtension in web/live/runner.js.
+    param($Item)
+    $name = "$(Get-Field $Item 'name')".Trim()
+    if ($name -match '\.([A-Za-z0-9]+)$') { return $Matches[1].ToLowerInvariant() }
+    $last = (("$(Get-Field $Item 'webUrl')" -split '[?#]')[0] -split '/')[-1]
+    try { $last = [uri]::UnescapeDataString($last) } catch { Write-Verbose "Kept '$last' as it is." }
+    if ($last.Trim() -match '\.([A-Za-z0-9]+)$') { return $Matches[1].ToLowerInvariant() }
+    return ''
+}
+
+function Get-LabelSkipReason {
+    # '' when the item is a file whose type can carry a sensitivity label, otherwise why it isn't sent to
+    # extractSensitivityLabels. As labelSkipReason in web/live/runner.js. The types SharePoint and OneDrive extract
+    # and display a label from (Learn, "Enable sensitivity labels for files in SharePoint and OneDrive", Supported
+    # file types, checked 30 Nov 2026), plus PDF and MP4, which a SharePoint admin switches on separately.
+    param($Item)
+    $labelFileTypes = @('doc', 'docx', 'docm', 'dot', 'dotx', 'dotm',
+        'xls', 'xlt', 'xla', 'xlc', 'xlm', 'xlw', 'xlsx', 'xltx', 'xlsm', 'xltm', 'xlam', 'xlsb',
+        'ppt', 'pot', 'pps', 'ppa', 'pptx', 'ppsx', 'ppsxm', 'potx', 'ppam', 'pptm', 'potm', 'ppsm',
+        'pdf', 'mp4')
+    $folder = 'Skipped: folder'
+    $type = "Skipped: this file type can$([char]0x2019)t carry a sensitivity label"
+    if ($null -eq $Item) { return $type }
+    if ($null -ne (Get-Field $Item 'folder')) { return $folder }
+    $odataType = "$(Get-Field $Item '@odata.type')"
+    if ($odataType -and $odataType -notmatch 'driveItem$') { return $type }
+    $ext = Get-FileExtension $Item
+    if (-not $ext) { if ($null -ne (Get-Field $Item 'file')) { return $type } else { return $folder } }
+    if ($labelFileTypes -contains $ext) { return '' }
+    return $type
+}
+
+function Get-SensitivityLabelList {
+    # The labels in an extractSensitivityLabels answer. Microsoft Graph answers {labels: [...]} at the top level,
+    # although Learn's example wraps it in value, so labels comes first and value.labels only when labels is missing.
+    param($Response)
+    if ($null -eq $Response) { return }
+    # not Get-Field: a function's output unrolls an empty list to nothing, which would look like a missing one
+    $labels = $null
+    if ($Response -is [System.Collections.IDictionary]) { if ($Response.Contains('labels')) { $labels = $Response['labels'] } }
+    elseif ($Response.PSObject.Properties['labels']) { $labels = $Response.PSObject.Properties['labels'].Value }
+    if ($null -eq $labels) { $labels = Get-Field (Get-Field $Response 'value') 'labels' }
+    foreach ($l in @($labels)) { if ($null -ne $l) { $l } }
+}
+
+function Get-LabelReadProblem {
+    # Plain words for a failed extractSensitivityLabels call, from the error and the file's extension.
+    param([string]$Message, [string]$Extension)
+    if ($Message -match '\b423\b|Locked') { return @('locked', 'The file is locked, so its labels could not be read (for example, it uses double key encryption).') }
+    if ($Message -match '\b415\b|UnsupportedMediaType') {
+        if ($Extension -in 'pdf', 'mp4') { return @('unsupported', 'Microsoft Graph can''t read labels on this file type. Label support for PDF and MP4 files is switched on separately, so it may be switched off in this tenant (Set-SPOTenant -EnableSensitivityLabelforPDF or -EnableSensitivityLabelForVideoFiles).') }
+        return @('unsupported', 'Microsoft Graph can''t read labels on this file type.')
+    }
+    if ($Message -match '\b404\b|itemNotFound') { return @('error', 'Microsoft Graph could not find it, or it is a folder.') }
+    return @('error', $Message)
+}
+
 function Get-UtcStamp {
     param([int]$DaysAgo = 0)
     (Get-Date).ToUniversalTime().AddDays(-$DaysAgo).ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -233,18 +292,22 @@ $sites = @(Invoke-ReadStep '3-sites' { Get-TargetSite -SiteId $SiteId | Select-O
 $null = Invoke-ReadStep '4-file-labels' {
     foreach ($s in $sites) {
         try { $drive = Get-MgSiteDefaultDrive -SiteId $s.Id } catch { Write-Verbose "$($s.WebUrl): no default library"; continue }
-        foreach ($item in Get-MgDriveItemChild -DriveId $drive.Id -DriveItemId 'root' -Top $MaxFilesPerSite | Where-Object { $_.File }) {
+        foreach ($item in Get-MgDriveItemChild -DriveId $drive.Id -DriveItemId 'root' -Top $MaxFilesPerSite) {
+            # only files whose type can carry a label are sent: anything else answers 415, and a folder 404
+            $skip = Get-LabelSkipReason $item
+            if ($skip) { [pscustomobject]@{ Site = $s.Name; File = $item.Name; Labels = ''; State = 'skipped'; Note = $skip }; continue }
             try {
                 $r = Invoke-MgGraphRequest -Method POST -Uri "$graph/v1.0/drives/$($drive.Id)/items/$($item.Id)/extractSensitivityLabels" -OutputType PSObject  # read-only, uses POST
-                $found = @(Get-Field (Get-Field $r 'value') 'labels')
-                [pscustomobject]@{ Site = $s.Name; File = $item.Name; Labels = (($found | ForEach-Object { $labelName["$(Get-Field $_ 'sensitivityLabelId')"] }) -join ';'); State = if ($found.Count) { 'labelled' } else { 'no label' } }
+                $found = @(Get-SensitivityLabelList $r)
+                [pscustomobject]@{ Site = $s.Name; File = $item.Name; Labels = (($found | ForEach-Object { $id = "$(Get-Field $_ 'sensitivityLabelId')"; if ($labelName[$id]) { $labelName[$id] } else { $id } }) -join ';'); State = if ($found.Count) { 'labelled' } else { 'no label' }; Note = '' }
             } catch {
-                $state = if ("$($_.Exception.Message)" -match '423|Locked') { 'locked' } else { 'error' }
-                [pscustomobject]@{ Site = $s.Name; File = $item.Name; Labels = ''; State = $state }
+                # a failed read leaves Labels blank: it isn't "no label"
+                $state, $note = Get-LabelReadProblem "$($_.Exception.Message)" (Get-FileExtension $item)
+                [pscustomobject]@{ Site = $s.Name; File = $item.Name; Labels = ''; State = $state; Note = $note }
             }
         }
     }
-} -Note 'checked top-level files in the default library only'
+} -Note 'top-level items in the default library only; folders and file types that cannot carry a label are skipped'
 
 # Step 5: outside Graph
 Write-Skip 'Step 5: labelled-versus-unlabelled totals are in Purview content explorer or the SharePoint Advanced Management sensitivity label report, not Graph.'

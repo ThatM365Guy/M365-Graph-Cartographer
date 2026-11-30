@@ -1,5 +1,5 @@
 {
- "about": "Step 3, sensitive files: search results for each site (matched by the path: filter in the query). Finance returns one file twice and marks the matched words with <c0>...</c0> and <ddd/>, as search does; the runner shows it once, without the markup.",
+ "about": "Step 3, sensitive files: search results for each site (matched by the path: filter in the query). Finance returns one file twice and marks the matched words with <c0>...</c0> and <ddd/>, as search does; the runner shows it once, without the markup. Board returns a labelled Word file, an unlabelled Excel file, a CSV file, a folder, a PNG image and a PDF, so step 4 shows which ones it skips (as in a tenant run on 30 Nov 2026, the Board hits carry a file or folder facet, although Learn's search examples show neither).",
  "responses": [
   {
    "method": "POST",
@@ -337,8 +337,153 @@
       ],
       "hitsContainers": [
        {
-        "hits": [],
-        "total": 0,
+        "hits": [
+         {
+          "hitId": "board-0",
+          "rank": 1,
+          "summary": "<c0>Confidential</c0> Board minutes - October<ddd/>",
+          "resource": {
+           "@odata.type": "#microsoft.graph.driveItem",
+           "id": "01HBBOARD000",
+           "name": "Board minutes - October (confidential).docx",
+           "webUrl": "https://hollowbrook.sharepoint.example/sites/board/Shared%20Documents/Board%20minutes%20-%20October%20(confidential).docx",
+           "lastModifiedDateTime": "2026-10-28T17:05:00Z",
+           "lastModifiedBy": {
+            "user": {
+             "displayName": "Morgan Sample"
+            }
+           },
+           "parentReference": {
+            "driveId": "b!hb-board",
+            "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+           }
+          }
+         },
+         {
+          "hitId": "board-1",
+          "rank": 2,
+          "summary": "<c0>Confidential</c0> Director expenses<ddd/>",
+          "resource": {
+           "@odata.type": "#microsoft.graph.driveItem",
+           "id": "01HBBOARD001",
+           "name": "Director expenses - confidential.xlsx",
+           "webUrl": "https://hollowbrook.sharepoint.example/sites/board/Shared%20Documents/Director%20expenses%20-%20confidential.xlsx",
+           "lastModifiedDateTime": "2026-11-03T09:40:00Z",
+           "lastModifiedBy": {
+            "user": {
+             "displayName": "Sam Example"
+            }
+           },
+           "parentReference": {
+            "driveId": "b!hb-board",
+            "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+           }
+          }
+         },
+         {
+          "hitId": "board-2",
+          "rank": 3,
+          "summary": "<c0>Confidential</c0> Board attendance<ddd/>",
+          "resource": {
+           "@odata.type": "#microsoft.graph.driveItem",
+           "id": "01HBBOARD002",
+           "name": "Board attendance (confidential).csv",
+           "webUrl": "https://hollowbrook.sharepoint.example/sites/board/Shared%20Documents/Board%20attendance%20(confidential).csv",
+           "lastModifiedDateTime": "2026-11-04T08:15:00Z",
+           "lastModifiedBy": {
+            "user": {
+             "displayName": "Sam Example"
+            }
+           },
+           "parentReference": {
+            "driveId": "b!hb-board",
+            "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "text/csv"
+           }
+          }
+         },
+         {
+          "hitId": "board-3",
+          "rank": 4,
+          "summary": "",
+          "resource": {
+           "@odata.type": "#microsoft.graph.driveItem",
+           "id": "01HBBOARD003",
+           "name": "Confidential board papers",
+           "webUrl": "https://hollowbrook.sharepoint.example/sites/board/Shared%20Documents/Confidential%20board%20papers",
+           "lastModifiedDateTime": "2026-11-10T12:00:00Z",
+           "lastModifiedBy": {
+            "user": {
+             "displayName": "Morgan Sample"
+            }
+           },
+           "parentReference": {
+            "driveId": "b!hb-board",
+            "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "folder": {
+            "childCount": 4
+           }
+          }
+         },
+         {
+          "hitId": "board-4",
+          "rank": 5,
+          "summary": "<c0>Confidential</c0> Org chart<ddd/>",
+          "resource": {
+           "@odata.type": "#microsoft.graph.driveItem",
+           "id": "01HBBOARD004",
+           "name": "Org chart - confidential.png",
+           "webUrl": "https://hollowbrook.sharepoint.example/sites/board/Shared%20Documents/Org%20chart%20-%20confidential.png",
+           "lastModifiedDateTime": "2026-09-19T14:30:00Z",
+           "lastModifiedBy": {
+            "user": {
+             "displayName": "Morgan Sample"
+            }
+           },
+           "parentReference": {
+            "driveId": "b!hb-board",
+            "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "image/png"
+           }
+          }
+         },
+         {
+          "hitId": "board-5",
+          "rank": 6,
+          "summary": "<c0>Confidential</c0> Strategy review 2027<ddd/>",
+          "resource": {
+           "@odata.type": "#microsoft.graph.driveItem",
+           "id": "01HBBOARD005",
+           "name": "Strategy review 2027 - confidential.pdf",
+           "webUrl": "https://hollowbrook.sharepoint.example/sites/board/Shared%20Documents/Strategy%20review%202027%20-%20confidential.pdf",
+           "lastModifiedDateTime": "2026-11-12T16:20:00Z",
+           "lastModifiedBy": {
+            "user": {
+             "displayName": "Morgan Sample"
+            }
+           },
+           "parentReference": {
+            "driveId": "b!hb-board",
+            "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           },
+           "file": {
+            "mimeType": "application/pdf"
+           }
+          }
+         }
+        ],
+        "total": 6,
         "moreResultsAvailable": false
        }
       ]

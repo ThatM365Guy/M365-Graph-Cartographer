@@ -218,10 +218,11 @@ class Runner(unittest.TestCase):
                                         "Anyone links": 2, "Organisation links": 3, "Sites with a broad permission": 7})
         self.assertEqual(s2["read"], 41)   # 40 permissions + the IT Ops folder with none returned (keepEmpty): all feed counts and ticks...
         self.assertEqual(s2["rows"], 7)                                    # ...and only the broad ones are shown
-        self.assertEqual(s3["counts"]["Files found"], 10)
-        self.assertEqual(s4["counts"], {"Files checked": 9, "With a label": 5, "Without a label": 4})
-        self.assertEqual(len(s4["errors"]), 1)                              # the locked file, in plain words
+        self.assertEqual(s3["counts"]["Files found"], 16)
+        self.assertEqual(s4["counts"], {"Files checked": 11, "With a label": 6, "Without a label": 5, "Skipped": 3})
+        self.assertEqual(len(s4["errors"]), 2)                              # the locked file and the PDF, in plain words
         self.assertIn("locked", s4["errors"][0])
+        self.assertEqual(len(s4["statuses"]), 13)                           # 16 files, 3 skipped without a request
         self.assertEqual(s5["counts"]["Users in the report"], 6)
 
     def test_step2_ticks_sites_by_the_broad_permission_rule(self):
@@ -251,6 +252,125 @@ class Runner(unittest.TestCase):
         self.assertEqual(budget["Summary"], "Confidential: FY27 budget by cost centre headcount and confidential salary lines")
         self.assertEqual(budget["Site"], "https://hollowbrook.sharepoint.example/sites/finance")
         self.assertNotRegex(s3["csv"], r"<c0>|</c0>|<ddd/>")
+
+    def pilot_step(self, n):
+        return copy.deepcopy(next(s for s in live_scenarios() if s["id"] == PILOT)["steps"][n - 1]["live"])
+
+    def test_step4_reads_labels_and_skips_what_cant_carry_one(self):
+        """Step 4 on its samples: the labels come from {labels: [...]} at the top level; the CSV file, the folder and the
+        PNG are rows that say why they were skipped, with no request; a failed read leaves Label IDs blank."""
+        s4 = self.runs[PILOT][3]
+        cols = [c["label"] for c in self.pilot_step(4)["columns"]]
+        rows = {r["File"]: r for r in (dict(zip(cols, c)) for c in s4["cells"])}
+        self.assertEqual(rows["Board minutes - October (confidential).docx"]["Label IDs"], "c0a8f1e2-0000-4000-8000-00000000c0f1")
+        self.assertEqual(rows["Director expenses - confidential.xlsx"]["Label IDs"], "no label")
+        self.assertEqual(rows["Board attendance (confidential).csv"]["Why not read"], "Skipped: this file type can’t carry a sensitivity label")
+        self.assertEqual(rows["Org chart - confidential.png"]["Why not read"], "Skipped: this file type can’t carry a sensitivity label")
+        self.assertEqual(rows["Confidential board papers"]["Why not read"], "Skipped: folder")
+        for skipped in ("Board attendance (confidential).csv", "Org chart - confidential.png", "Confidential board papers"):
+            self.assertEqual(rows[skipped]["Label IDs"], "", skipped)
+        pdf = rows["Strategy review 2027 - confidential.pdf"]
+        self.assertEqual(pdf["Label IDs"], "")                                # a problem is not "no label"
+        self.assertIn("Label support for PDF and MP4 files is switched on separately", pdf["Why not read"])
+        locked = rows["Disciplinary case notes.docx"]
+        self.assertEqual((locked["Label IDs"], locked["How it was applied"]), ("", ""))
+        self.assertIn("locked", locked["Why not read"])
+
+    def test_label_answer_shapes(self):
+        """labels at the top level (what Graph sends); value.labels (Learn's example) only when labels is missing."""
+        a, b = {"sensitivityLabelId": "a"}, {"sensitivityLabelId": "b"}
+        got = harness([{"kind": "rules", "rule": "sensitivityLabels",
+                        "values": [{"labels": [a]}, {"value": {"labels": [b]}}, {"labels": [], "value": {"labels": [b]}}, {"labels": None, "value": {"labels": [b]}}, {}, None, "x"]}])[0]
+        self.assertEqual(got, [[a], [b], [], [b], [], [], []])
+        live = self.pilot_step(4)
+        carried = [{"key": k, "value": {"id": k, "name": k + ".docx", "parentReference": {"driveId": "d"}}} for k in ("top", "wrapped", "none")]
+        r = harness([{"kind": "runWith", "live": live, "carried": carried, "answers": [
+            {"has": "/items/top/", "status": 200, "body": {"labels": [a]}},
+            {"has": "/items/wrapped/", "status": 200, "body": {"value": {"@odata.type": "#microsoft.graph.extractSensitivityLabelsResult", "labels": [b]}}},
+            {"has": "/items/none/", "status": 200, "body": {"labels": []}}]}])[0]
+        self.assertEqual([c[2] for c in r["cells"]], ["a", "b", "no label"])
+        self.assertEqual(r["counts"], {"Files checked": 3, "With a label": 2, "Without a label": 1, "Skipped": 0})
+
+    def test_step4_skips_before_sending_and_explains_415(self):
+        live = self.pilot_step(4)
+        names = ["a.docx", "b.csv", "c.pdf", "d.mp4", "e.pptx", "Folder", "f.png"]
+        carried = [{"key": n, "value": {"id": "i%d" % k, "name": n, "parentReference": {"driveId": "d"}}} for k, n in enumerate(names)]
+        r = harness([{"kind": "runWith", "live": live, "carried": carried, "answers": [
+            {"has": "/items/i0/", "status": 200, "body": {"labels": []}},
+            {"has": "/items/i4/", "status": 415, "body": {"error": {"code": "unsupportedMediaType", "message": "x"}}},
+            {"has": "/extractSensitivityLabels", "status": 415, "body": {"error": {"code": "unsupportedMediaType", "message": "x"}}}]}])[0]
+        self.assertEqual(sorted(u.split("/items/")[1].split("/")[0] for u in r["sent"]), ["i0", "i2", "i3", "i4"])
+        self.assertEqual((r["skipped"], r["problems"], r["read"]), (3, 3, 1))
+        why = {c[0]: c[4] for c in r["cells"]}
+        self.assertIn("may be switched off in this tenant", why["c.pdf"])
+        self.assertIn("may be switched off in this tenant", why["d.mp4"])
+        self.assertNotIn("switched off", why["e.pptx"])
+        self.assertTrue(why["e.pptx"].startswith("Microsoft Graph says it can't read labels on this file type."))
+        self.assertEqual((why["Folder"], why["f.png"]), ("Skipped: folder", "Skipped: this file type can’t carry a sensitivity label"))
+        self.assertEqual(r["counts"]["Skipped"], 3)
+
+    def test_label_file_check_matches_the_fixture(self):
+        """The runner's labelSkipReason and fileExtension give what Get-LabelSkipReason and Get-FileExtension give in
+        the scripts (tests/test_scripts.py), on the same items, with the same list of file types."""
+        sys.path.insert(0, os.path.dirname(__file__))
+        from test_scripts import LABEL_FIXTURE, LABEL_FILE_TYPES   # noqa: E402
+        with open(LABEL_FIXTURE, encoding="utf-8") as f:
+            items = json.load(f)["items"]
+        reasons, exts, types = harness([{"kind": "rules", "rule": "labelSkipReason", "values": [x["item"] for x in items]},
+                                        {"kind": "rules", "rule": "fileExtension", "values": [x["item"] for x in items]},
+                                        {"kind": "labelTypes"}])
+        for x, why, ext in zip(items, reasons, exts):
+            self.assertEqual(why or None, x["expected"], x["id"])
+            self.assertEqual(ext, x["ext"], x["id"])
+        self.assertEqual(types, LABEL_FILE_TYPES)
+
+    def test_every_failed_item_counts_as_a_problem(self):
+        """Two sites with no default library: one message (listed once), two problems, and the 404 says so plainly."""
+        live = self.pilot_step(2)
+        carried = [{"key": k, "value": {"id": k, "webUrl": "https://t.example/sites/" + k}} for k in ("a", "b", "c")]
+        r = harness([{"kind": "runWith", "live": live, "carried": carried, "answers": [
+            {"has": "/sites/c/drive", "status": 200, "body": {"id": "dc"}},
+            {"has": "/drives/dc/root/children", "status": 200, "body": {"value": []}}]}])[0]
+        self.assertEqual(len(r["errors"]), 1)
+        self.assertEqual(r["problems"], 2)
+        self.assertTrue(r["errors"][0].startswith("No default document library"), r["errors"][0])
+        self.assertNotIn("deleted", r["errors"][0])
+        self.assertEqual(len(r["cells"]), 2)                                 # the two failed sites are rows
+        ui = read("web", "live", "ui.js")
+        self.assertNotIn("problem(s)", ui)
+        self.assertIn("res.problems", ui)
+
+    def test_a_redirect_is_explained_not_followed(self):
+        """In a tenant run on 30 Nov 2026 the v1.0 Copilot usage report answered with a redirect. The page never follows
+        one: liveSend() passes it on as 302 with no body, and step 5 says what to do instead. Step 5 reads the beta report."""
+        live = self.pilot_step(5)
+        self.assertTrue(live["calls"][0]["url"].startswith("/beta/copilot/reports/"))
+        r = harness([{"kind": "runWith", "live": live, "answers": [{"has": "/copilot/reports/", "status": 302, "body": None}]}])[0]
+        self.assertEqual(r["problems"], 1)
+        self.assertTrue(r["errors"][0].startswith("Microsoft Graph sent this report as a download from another address"), r["errors"][0])
+        self.assertIn("script", r["errors"][0])
+        ui = read("web", "live", "ui.js")
+        self.assertIn("if (res.type === 'opaqueredirect') return {status: 302,", ui)
+        self.assertIn("redirect: 'manual'", ui)   # still never followed
+        # the beta report answered 200 with {"value": []} in the dev tenant (no Copilot licences): the step says why
+        r = harness([{"kind": "runWith", "live": live, "answers": [{"has": "/copilot/reports/", "status": 200, "body": {"value": []}}]}])[0]
+        self.assertEqual((r["cells"], r["problems"]), ([], 0))
+        self.assertIn("Copilot licence", live["show"]["empty"])
+        cols = [c["label"] for c in live["columns"]]
+        users = [dict(zip(cols, c)) for c in self.runs[PILOT][4]["cells"]]
+        self.assertEqual(next(u for u in users if u["Name"] == "Priya Sample")["Word"], "2026-11-26")
+        self.assertEqual(next(u for u in users if u["Name"] == "Alex Placeholder")["Last activity"], "none")
+
+    def test_a_calls_own_note_wins_and_notes_can_depend_on_the_item(self):
+        live = {"scopes": ["Files.Read.All"], "from": {"carry": "files", "as": "file"},
+                "derive": [{"as": "ext", "rule": "fileExtension", "from": "file", "before": True}],
+                "notes": {"404": "Step words.", "415": [{"when": {"field": "ext", "is": ["pdf"]}, "text": "PDF words."}, {"text": "Other words."}]},
+                "calls": [{"method": "GET", "url": "/v1.0/drives/d/items/{file.id}", "as": "x", "notes": {"404": "Call words."}}],
+                "columns": [{"label": "P", "from": "_error", "error": True}]}
+        carried = [{"key": k, "value": {"id": k, "name": n}} for k, n in (("a", "a.pdf"), ("b", "b.docx"), ("c", "c.docx"))]
+        r = harness([{"kind": "runWith", "live": live, "carried": carried, "answers": [
+            {"has": "/items/a", "status": 415, "body": {}}, {"has": "/items/b", "status": 415, "body": {}}]}])[0]
+        self.assertEqual([c[0] for c in r["cells"]], ["PDF words.", "Other words.", "Call words. Graph said: itemNotFound: none"])
 
     def test_broad_permission_rule_matches_the_script(self):
         """The runner's broadPermission and grantedTo give what Test-BroadPermission and Get-GrantedTo give in the
@@ -451,6 +571,25 @@ class LiveBlocks(unittest.TestCase):
         gm = self.gm()   # read-only names that contain "Manage" pass the build, as they pass the guard
         self.pilot(gm)["steps"][0]["live"]["scopes"] = ["RecordsManagement.Read.All"]
         self.assertEqual(build_page.live_problems(gm, ALLOW), [])
+
+    def test_schema_check_for_skips_notes_and_tick_only(self):
+        cases = {
+            "'skipWhen' names a field": lambda st: st[3]["live"].update(skipWhen="labels"),
+            "can only read what the step has then": lambda st: st[3]["live"]["derive"][1].update({"from": "res"}),
+            "each 'derive' entry": lambda st: st[3]["live"]["derive"][0].update(before="yes"),
+            "'notes' maps an HTTP status": lambda st: st[3]["live"]["notes"].update({"415": [{"when": "pdf"}]}),
+            "call 1: 'notes'": lambda st: st[1]["live"]["calls"][0].update(notes={"404": 5}),
+            "carry 'tickOnly'": lambda st: st[2]["live"]["carry"].update(tickOnly={"label": "x", "rule": "runAnything"}),
+        }
+        for want, mutate in cases.items():
+            gm = self.gm()
+            mutate(self.pilot(gm)["steps"])
+            errs = build_page.live_problems(gm, ALLOW)
+            self.assertTrue(any(want in e for e in errs), f"{want}: {errs}")
+        lv = self.pilot(self.gm())["steps"]
+        self.assertEqual(lv[2]["live"]["carry"]["tickOnly"], {"label": "Tick only files that can carry a label", "rule": "labelSkipReason"})
+        self.assertEqual(lv[3]["live"]["skipWhen"], "cantLabel")
+        self.assertNotIn("rows", lv[3]["live"]["calls"][0])   # the whole answer is the row: {labels: [...]}, not value
 
     def test_build_fails_on_a_bad_live_block(self):
         gm = self.gm()

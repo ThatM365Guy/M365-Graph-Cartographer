@@ -42,8 +42,10 @@ const MGCRunner = (() => {
     if (typeof v === 'object') return JSON.stringify(v);
     return String(v);
   }
+  // where: {field, is} or {field, exists}, or a list of them that must all hold.
   function matches(row, where){
     if (!where) return true;
+    if (Array.isArray(where)) return where.every(w => matches(row, w));
     const v = Array.isArray(where.field) ? first(row, where.field) : get(row, where.field);   // a list: the first that has a value
     const vals = Array.isArray(v) ? v : [v];
     const has = vals.some(x => x !== undefined && x !== null && x !== '');
@@ -125,12 +127,60 @@ const MGCRunner = (() => {
     const seg = u.pathname.split('/').filter(Boolean);
     return u.origin + (seg.length >= 2 && ['sites', 'teams', 'personal'].includes(seg[0].toLowerCase()) ? `/${seg[0]}/${seg[1]}` : '');
   }
-  const RULES = {broadPermission, grantedTo, stripHighlights, siteOf};
-  // derive, then unique (the first row for each key stays). A row that failed is never dropped.
+  /* Sensitivity labels. The file types SharePoint and OneDrive can extract and display a label from (Learn, "Enable
+     sensitivity labels for files in SharePoint and OneDrive", Supported file types, checked 30 Nov 2026), plus PDF
+     and MP4, which a SharePoint admin switches on separately. The same list as $LabelFileTypes in the scripts. */
+  const LABEL_FILE_TYPES = ['doc', 'docx', 'docm', 'dot', 'dotx', 'dotm',
+    'xls', 'xlt', 'xla', 'xlc', 'xlm', 'xlw', 'xlsx', 'xltx', 'xlsm', 'xltm', 'xlam', 'xlsb',
+    'ppt', 'pot', 'pps', 'ppa', 'pptx', 'ppsx', 'ppsxm', 'potx', 'ppam', 'pptm', 'potm', 'ppsm',
+    'pdf', 'mp4'];
+  const SKIP_FOLDER = 'Skipped: folder';
+  const SKIP_TYPE = 'Skipped: this file type can’t carry a sensitivity label';
+  // The extension of a drive item's name, lower case, or '' when it has none. Search can return a name without the
+  // extension (Learn's own example does), so the last segment of webUrl is the fallback.
+  function fileExtension(item){
+    if (!item || typeof item !== 'object') return '';
+    const ext = s => { const m = /\.([A-Za-z0-9]+)$/.exec(s); return m ? m[1].toLowerCase() : ''; };
+    const fromName = ext(text(item.name).trim());
+    if (fromName) return fromName;
+    let last = text(item.webUrl).split(/[?#]/)[0].split('/').pop() || '';
+    try { last = decodeURIComponent(last); } catch (e) { /* keep it as it is */ }
+    return ext(last.trim());
+  }
+  // As Get-LabelSkipReason in the scripts: '' when the item is a file whose type can carry a label, otherwise why it
+  // isn't sent to extractSensitivityLabels. A folder facet, or a drive item with no extension and no file facet,
+  // is a folder. Learn's search examples show neither facet, but in a tenant run on 30 Nov 2026 search hits carried
+  // `file` (with mimeType), so a file with no extension is a file type that can't carry a label, not a folder.
+  function labelSkipReason(item){
+    if (!item || typeof item !== 'object') return SKIP_TYPE;
+    if (item.folder) return SKIP_FOLDER;
+    const type = text(item['@odata.type']);
+    if (type && !/driveItem$/i.test(type)) return SKIP_TYPE;
+    const e = fileExtension(item);
+    if (!e) return item.file ? SKIP_TYPE : SKIP_FOLDER;
+    return LABEL_FILE_TYPES.includes(e) ? '' : SKIP_TYPE;
+  }
+  // extractSensitivityLabels answers {labels: [...]} at the top level, although Learn's example wraps it in `value`.
+  // labels first; value.labels only when labels is missing.
+  function sensitivityLabels(res){
+    if (!res || typeof res !== 'object') return [];
+    if (Array.isArray(res.labels)) return res.labels;
+    if (res.labels == null && res.value && typeof res.value === 'object' && Array.isArray(res.value.labels)) return res.value.labels;   // missing or null
+    return [];
+  }
+  const RULES = {broadPermission, grantedTo, stripHighlights, siteOf, fileExtension, labelSkipReason, sensitivityLabels};
+  // derive entries marked `before` run on each item before any request (skipWhen and the notes can use them); the
+  // rest run on the rows afterwards.
+  function deriveBefore(live, ctxs){
+    const ds = (live.derive || []).filter(d => d.before);
+    if (!ds.length) return ctxs;
+    return ctxs.map(c => { const o = {...c}; for (const d of ds) o[d.as] = RULES[d.rule](get(c, d.from)); return o; });
+  }
+  // derive, then unique (the first row for each key stays). A row that failed or was skipped is never dropped.
   function deriveRows(live, rows){
-    const ds = live.derive || [];
+    const ds = (live.derive || []).filter(d => !d.before);
     let out = !ds.length ? rows : rows.map(r => {
-      if (r._error) return r;
+      if (r._error || r._skipped) return r;
       const o = {...r};
       for (const d of ds) o[d.as] = RULES[d.rule](get(r, d.from));
       return o;
@@ -138,7 +188,7 @@ const MGCRunner = (() => {
     if (live.unique) {
       const seen = new Set();
       out = out.filter(r => {
-        if (r._error) return true;
+        if (r._error || r._skipped) return true;
         const k = text(get(r, live.unique));
         if (!k) return true;
         if (seen.has(k)) return false;
@@ -148,7 +198,7 @@ const MGCRunner = (() => {
     return out;
   }
   // live.show.where: the rows the table and the export show (counts and ticks still use every row read).
-  const shownRows = (live, rows) => live.show && live.show.where ? rows.filter(r => r._error || matches(r, live.show.where)) : rows;
+  const shownRows = (live, rows) => live.show && live.show.where ? rows.filter(r => r._error || r._skipped || matches(r, live.show.where)) : rows;
   // Graph's date-times (Z or an offset) as ISO 8601 UTC to the second, 2026-03-24T16:16:00Z, for the CSV export.
   const DATETIME_RX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i;
   function isoUtc(v){
@@ -187,10 +237,12 @@ const MGCRunner = (() => {
     for (const r of rows) lines.push(columns.map(c => csvCell(isoUtc(cell(r, c)))).join(','));
     return '﻿' + lines.join('\r\n') + '\r\n';
   }
+  // A row that failed or was skipped has no data, so its empty cells stay blank: a failed label read isn't "no label".
   function cell(row, col){
     if (row._error && col.error) return row._error;
     const v = first(row, col.from);
-    return v === undefined ? (col.empty || '') : text(v);
+    if (v === undefined) return row._error || row._skipped ? '' : (col.empty || '');
+    return text(v);
   }
   function counts(live, rows){
     return (live.counts || []).map(c => {
@@ -204,7 +256,7 @@ const MGCRunner = (() => {
     const c = live.carry; if (!c) return [];
     const seen = new Map();
     for (const r of rows) {
-      if (r._error) continue;
+      if (r._error || r._skipped) continue;
       const key = text(get(r, c.key)); if (!key) continue;
       const it = seen.get(key) || {key, label: text(first(r, c.label)) || key, value: get(r, c.keep), tick: false};
       if (!c.tick || matches(r, c.tick)) it.tick = true;
@@ -223,15 +275,25 @@ const MGCRunner = (() => {
     const e = body && typeof body === 'object' ? body.error : null;
     return e ? [e.code, e.message].filter(Boolean).join(': ') : '';
   }
+  // A step's or a call's own words for a status: text, or a list of {when, text} tried in order (a {text} with no
+  // `when` is the fallback). `when` is a `where` on the item the request was for.
+  function noteFor(notes, status, row){
+    const n = notes && notes[String(status)];
+    if (typeof n === 'string') return n;
+    if (Array.isArray(n)) { const hit = n.find(x => x && (!x.when || (row && matches(row, x.when)))); return hit ? hit.text : ''; }
+    return '';
+  }
   // Plain words for a failed request, plus what to do next.
-  function explain(status, body, notes){
-    const own = notes && notes[String(status)];
+  function explain(status, body, notes, row){
+    const own = noteFor(notes, status, row);
     const gm = graphMessage(body);
     const base = {
       400: 'Microsoft Graph did not accept the request.',
+      302: 'Microsoft Graph answered with a redirect to another address. MGC never follows a redirect, so nothing more was requested.',
       401: 'Your sign-in has expired or is not valid. Sign in again, then run the step again.',
       403: 'Microsoft Graph refused: your account does not have access to this.',
       404: 'Microsoft Graph could not find it. It may have been deleted, or you may not be able to see it.',
+      415: 'Microsoft Graph doesn’t support this request for this kind of item.',
       423: 'It is locked, so it could not be read.',
       429: 'Microsoft Graph is busy and asked MGC to slow down. Wait a minute, then run the step again.',
       503: 'Microsoft Graph is busy or unavailable. Wait a minute, then run the step again.',
@@ -362,14 +424,25 @@ const MGCRunner = (() => {
     async function runStep(live, {input, carried} = {}){
       const scopes = live.scopes, raw = [], errors = [];
       let truncated = 0;   // requests that stopped at the page cap while Graph still had more
+      let pageProblems = 0;   // later pages that failed: no row of their own, but each one is a problem
       let ctxs = [{input}];
       if (live.from) {
         ctxs = (carried || []).map(it => ({input, [live.from.as]: it.value}));
-        if (!ctxs.length) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [], empty: `Nothing was carried over from an earlier step, so this step has nothing to read.`};
+        if (!ctxs.length) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [], problems: 0, skipped: 0, empty: `Nothing was carried over from an earlier step, so this step has nothing to read.`};
+      }
+      // live.skipWhen names a field derived before the calls: an item where it has a value is never sent, and its
+      // row says why
+      ctxs = deriveBefore(live, ctxs);
+      const skippedRows = [];
+      if (live.skipWhen) {
+        const keep = [];
+        for (const c of ctxs) { const why = text(get(c, live.skipWhen)); if (why) skippedRows.push({...c, _skipped: why}); else keep.push(c); }
+        ctxs = keep;
       }
       try {
         for (const call of live.calls || []) {
           const what = call.what || 'results';
+          const notes = {...(live.notes || {}), ...(call.notes || {})};   // a call's own words win over the step's
           const next = [];
           // an item that lacks a value the address needs fails on its own; the rest still run
           const built = ctxs.map(c => {
@@ -396,12 +469,12 @@ const MGCRunner = (() => {
                   raw.push(...more.raw); rows = rows.concat(more.rows);
                   if (more.truncated) truncated++;
                   // a later page that failed: keep what was read, and say that the rest is missing
-                  if (more.fail) errors.push(`${explain(more.fail.status, more.fail.body, live.notes)} Some results for one item are missing.`);
+                  if (more.fail) { pageProblems++; errors.push(`${explain(more.fail.status, more.fail.body, notes, c)} Some results for one item are missing.`); }
                 } else if (nl) truncated++;
                 if (!rows.length && call.keepEmpty) next.push({...c, [call.as]: null});
                 for (const row of rows) next.push({...c, [call.as]: row});
               } else {
-                const why = explain(r.status, r.body, live.notes);
+                const why = explain(r.status, r.body, notes, c);
                 errors.push(why);
                 next.push({...c, [call.as]: null, _error: why, _status: r.status});
               }
@@ -412,7 +485,7 @@ const MGCRunner = (() => {
               const got = await fetchAll(call, url, body, scopes, what);
               raw.push(...got.raw);
               if (got.fail) {
-                const why = explain(got.fail.status, got.fail.body, live.notes);
+                const why = explain(got.fail.status, got.fail.body, notes, c);
                 errors.push(why);
                 next.push({...c, [call.as]: null, _error: why, _status: got.fail.status});
                 // the same refusal for every item (a 401 or 403 on the first) is not worth repeating
@@ -430,12 +503,14 @@ const MGCRunner = (() => {
           ctxs = next;
         }
       } catch (e) {
-        if (e && e.refused) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [e.message], refused: e.message};
+        if (e && e.refused) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [e.message], problems: 1, skipped: 0, refused: e.message};
         throw e;
       }
       // every row read feeds the counts and the ticks; live.show picks the ones the table and the export show
-      const all = deriveRows(live, ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined)));
-      return {rows: shownRows(live, all), read: all.filter(r => !r._error).length, counts: counts(live, all), raw, carry: carryItems(live, all), errors: [...new Set(errors)], truncated};
+      const all = deriveRows(live, ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined)).concat(skippedRows));
+      // problems: one per item that failed, although `errors` lists the same words once
+      return {rows: shownRows(live, all), read: all.filter(r => !r._error && !r._skipped).length, counts: counts(live, all), raw, carry: carryItems(live, all),
+              errors: [...new Set(errors)], problems: all.filter(r => r._error).length + pageProblems, skipped: skippedRows.length, truncated};
     }
     return {runStep, request};
   }
@@ -482,6 +557,6 @@ const MGCRunner = (() => {
   }
 
   return {create, sampleSender, headersOf, get, first, text, matches, fillUrl, fillBody, parseCsv, toCsv, csvCell, cell, counts, carryItems, retryAfter, explain,
-          RULES, deriveRows, shownRows, isoUtc, GRAPH};
+          RULES, LABEL_FILE_TYPES, deriveBefore, deriveRows, shownRows, isoUtc, noteFor, GRAPH};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MGCRunner;
