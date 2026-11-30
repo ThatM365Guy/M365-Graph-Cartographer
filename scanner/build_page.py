@@ -259,7 +259,10 @@ SCOPE_RX = re.compile(r"^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.Read(\.All)?$"
 # whole words between dots or hyphens, as in web/live/guard.js (RecordsManagement.Read.All is read-only)
 WRITE_WORDS = re.compile(r"(^|[.-])(ReadWrite|Write|Send|Manage|FullControl|Create|Delete|Update)([.-]|$)", re.I)
 PLACEHOLDER_RX = re.compile(r"\{([A-Za-z0-9_.]+)\}")
-LIVE_KEYS = {"says", "scopes", "whyScope", "caveat", "input", "from", "calls", "columns", "counts", "carry", "skip", "notes"}
+LIVE_KEYS = {"says", "scopes", "whyScope", "caveat", "input", "from", "calls", "columns", "counts", "carry", "skip", "notes",
+             "derive", "unique", "show"}
+# The rules a live block can apply to its rows (live.derive); the same names as RULES in web/live/runner.js.
+DERIVE_RULES = {"broadPermission", "grantedTo", "stripHighlights", "siteOf"}
 CALL_KEYS = {"method", "url", "body", "rows", "as", "batch", "pages", "pageBy", "format", "what", "keepEmpty", "perItemErrors"}
 CARRY_KEYS = {"name", "key", "label", "keep", "tick", "max", "help"}
 
@@ -382,6 +385,26 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                 if c.get("format") not in (None, "csv"):
                     errors.append(f"{cw}: 'format' can only be 'csv'")
                 names.add(c.get("as"))
+            derive = lv.get("derive", [])
+            if not isinstance(derive, list):
+                errors.append(f"{where}: 'derive' must be a list")
+                derive = []
+            for d in derive:
+                ok = isinstance(d, dict) and set(d) == {"as", "rule", "from"} and all(isinstance(x, str) for x in d.values())
+                if not ok:
+                    errors.append(f"{where}: each 'derive' entry is {{as, rule, from}}")
+                elif d["rule"] not in DERIVE_RULES:
+                    errors.append(f"{where}: derive rule '{d['rule']}' is not one the runner has ({', '.join(sorted(DERIVE_RULES))})")
+                elif not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", d["as"]) or d["as"] in names:
+                    errors.append(f"{where}: derive 'as' must be a new name, not '{d['as']}'")
+                else:
+                    names.add(d["as"])
+            if "unique" in lv and not (isinstance(lv["unique"], str) and lv["unique"]):
+                errors.append(f"{where}: 'unique' is the path of the value that makes a row unique")
+            show = lv.get("show")
+            if show is not None and not (isinstance(show, dict) and isinstance(show.get("where"), dict) and set(show) <= {"where", "empty"}
+                                         and isinstance(show.get("empty", ""), str)):
+                errors.append(f"{where}: 'show' is {{where, empty}}: the rows the table and export show, and what to say when none match")
             if calls:
                 cols = lv.get("columns")
                 if not isinstance(cols, list) or not cols or not all(isinstance(x, dict) and x.get("label") and x.get("from") for x in cols):

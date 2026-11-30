@@ -1,5 +1,5 @@
 {
- "about": "Step 2, sharing links: each site's main library, then the permissions on its top level. One answer is throttled once, and one site returns no permissions (as for a site you don't own).",
+ "about": "Step 2, broad permissions: each site's main library, its top-level files and folders, then the permissions on each. One answer is throttled once; one site returns no permissions (as for a site you don't own); All Company has a grant to Everyone except external users with only a display name (the fallback); and Legal has no sharing links but one file shared directly with Everyone except external users, which the loginName rule finds.",
  "responses": [
   {
    "method": "GET",
@@ -91,22 +91,159 @@
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-board/root/permissions",
-   "once": true,
-   "status": 429,
-   "headers": {
-    "Retry-After": "1"
-   },
+   "path": "/v1.0/sites/hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,1a2b3c4d-9999-4aaa-8bbb-000000000009/drive",
+   "status": 200,
    "body": {
-    "error": {
-     "code": "TooManyRequests",
-     "message": "Sample: too many requests. Retry after 1 second."
-    }
+    "id": "b!hb-legal",
+    "name": "Documents",
+    "driveType": "documentLibrary",
+    "webUrl": "https://hollowbrook.sharepoint.example/sites/legal/Shared%20Documents"
    }
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-finance/root/permissions",
+   "path": "/v1.0/drives/b!hb-finance/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBFINANCEF1",
+      "name": "Budgets",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/finance/Shared%20Documents/Budgets"
+     },
+     {
+      "id": "01HBFINANCEF2",
+      "name": "Q3 forecast.xlsx",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/finance/Shared%20Documents/Q3%20forecast.xlsx"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-hr-hub/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBHRHUBF1",
+      "name": "Policies",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/hr-hub/Shared%20Documents/Policies"
+     },
+     {
+      "id": "01HBHRHUBF2",
+      "name": "Onboarding checklist.docx",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/hr-hub/Shared%20Documents/Onboarding%20checklist.docx"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-project-larch/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBLARCHF1",
+      "name": "Contracts",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/project-larch/Shared%20Documents/Contracts"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-all-company/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBALLCOF1",
+      "name": "Announcements",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/all-company/Shared%20Documents/Announcements"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-sales-emea/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBSALESF1",
+      "name": "Price list - EMEA.xlsx",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/sales-emea/Shared%20Documents/Price%20list%20-%20EMEA.xlsx"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-board/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBBOARDF1",
+      "name": "Minutes",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/board/Shared%20Documents/Minutes"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-it-ops/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBITOPSF1",
+      "name": "Runbooks",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/it-ops/Shared%20Documents/Runbooks"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-marketing/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBMKTF1",
+      "name": "Brand kit",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/marketing/Shared%20Documents/Brand%20kit"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-legal/root/children",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "01HBLEGALF1",
+      "name": "Templates",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/legal/Shared%20Documents/Templates"
+     },
+     {
+      "id": "01HBLEGALF2",
+      "name": "Contract playbook.docx",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/legal/Shared%20Documents/Contract%20playbook.docx"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-finance/items/01HBFINANCEF1/permissions",
    "status": 200,
    "body": {
     "value": [
@@ -121,7 +258,7 @@
         "loginName": "Finance Owners"
        }
       },
-      "id": "grp-finance-0"
+      "id": "grp-finance-0-01HBFINANCEF1"
      },
      {
       "roles": [
@@ -134,7 +271,7 @@
         "loginName": "Finance Members"
        }
       },
-      "id": "grp-finance-1"
+      "id": "grp-finance-1-01HBFINANCEF1"
      },
      {
       "roles": [
@@ -147,7 +284,7 @@
         "loginName": "Finance Visitors"
        }
       },
-      "id": "grp-finance-2"
+      "id": "grp-finance-2-01HBFINANCEF1"
      },
      {
       "id": "link-11",
@@ -165,7 +302,55 @@
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-hr-hub/root/permissions",
+   "path": "/v1.0/drives/b!hb-finance/items/01HBFINANCEF2/permissions",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "roles": [
+       "owner"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "Finance Owners",
+        "id": "3",
+        "loginName": "Finance Owners"
+       }
+      },
+      "id": "grp-finance-0-01HBFINANCEF2"
+     },
+     {
+      "roles": [
+       "write"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "Finance Members",
+        "id": "3",
+        "loginName": "Finance Members"
+       }
+      },
+      "id": "grp-finance-1-01HBFINANCEF2"
+     },
+     {
+      "roles": [
+       "read"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "Finance Visitors",
+        "id": "3",
+        "loginName": "Finance Visitors"
+       }
+      },
+      "id": "grp-finance-2-01HBFINANCEF2"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-hr-hub/items/01HBHRHUBF1/permissions",
    "status": 200,
    "body": {
     "value": [
@@ -180,7 +365,7 @@
         "loginName": "HR Hub Owners"
        }
       },
-      "id": "grp-hr-hub-0"
+      "id": "grp-hr-hub-0-01HBHRHUBF1"
      },
      {
       "roles": [
@@ -193,7 +378,7 @@
         "loginName": "HR Hub Members"
        }
       },
-      "id": "grp-hr-hub-1"
+      "id": "grp-hr-hub-1-01HBHRHUBF1"
      },
      {
       "roles": [
@@ -206,7 +391,7 @@
         "loginName": "HR Hub Visitors"
        }
       },
-      "id": "grp-hr-hub-2"
+      "id": "grp-hr-hub-2-01HBHRHUBF1"
      },
      {
       "id": "link-21",
@@ -246,7 +431,55 @@
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-project-larch/root/permissions",
+   "path": "/v1.0/drives/b!hb-hr-hub/items/01HBHRHUBF2/permissions",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "roles": [
+       "owner"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "HR Hub Owners",
+        "id": "3",
+        "loginName": "HR Hub Owners"
+       }
+      },
+      "id": "grp-hr-hub-0-01HBHRHUBF2"
+     },
+     {
+      "roles": [
+       "write"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "HR Hub Members",
+        "id": "3",
+        "loginName": "HR Hub Members"
+       }
+      },
+      "id": "grp-hr-hub-1-01HBHRHUBF2"
+     },
+     {
+      "roles": [
+       "read"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "HR Hub Visitors",
+        "id": "3",
+        "loginName": "HR Hub Visitors"
+       }
+      },
+      "id": "grp-hr-hub-2-01HBHRHUBF2"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-project-larch/items/01HBLARCHF1/permissions",
    "status": 200,
    "body": {
     "value": [
@@ -261,7 +494,7 @@
         "loginName": "Project Larch Owners"
        }
       },
-      "id": "grp-project-larch-0"
+      "id": "grp-project-larch-0-01HBLARCHF1"
      },
      {
       "roles": [
@@ -274,7 +507,7 @@
         "loginName": "Project Larch Members"
        }
       },
-      "id": "grp-project-larch-1"
+      "id": "grp-project-larch-1-01HBLARCHF1"
      },
      {
       "roles": [
@@ -287,7 +520,7 @@
         "loginName": "Project Larch Visitors"
        }
       },
-      "id": "grp-project-larch-2"
+      "id": "grp-project-larch-2-01HBLARCHF1"
      },
      {
       "id": "link-31",
@@ -305,7 +538,7 @@
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-all-company/root/permissions",
+   "path": "/v1.0/drives/b!hb-all-company/items/01HBALLCOF1/permissions",
    "status": 200,
    "body": {
     "value": [
@@ -320,7 +553,7 @@
         "loginName": "All Company Owners"
        }
       },
-      "id": "grp-all-company-0"
+      "id": "grp-all-company-0-01HBALLCOF1"
      },
      {
       "roles": [
@@ -333,7 +566,7 @@
         "loginName": "All Company Members"
        }
       },
-      "id": "grp-all-company-1"
+      "id": "grp-all-company-1-01HBALLCOF1"
      },
      {
       "roles": [
@@ -346,7 +579,7 @@
         "loginName": "All Company Visitors"
        }
       },
-      "id": "grp-all-company-2"
+      "id": "grp-all-company-2-01HBALLCOF1"
      },
      {
       "id": "eeeu",
@@ -364,7 +597,7 @@
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-sales-emea/root/permissions",
+   "path": "/v1.0/drives/b!hb-sales-emea/items/01HBSALESF1/permissions",
    "status": 200,
    "body": {
     "value": [
@@ -379,7 +612,7 @@
         "loginName": "Sales EMEA Owners"
        }
       },
-      "id": "grp-sales-emea-0"
+      "id": "grp-sales-emea-0-01HBSALESF1"
      },
      {
       "roles": [
@@ -392,7 +625,7 @@
         "loginName": "Sales EMEA Members"
        }
       },
-      "id": "grp-sales-emea-1"
+      "id": "grp-sales-emea-1-01HBSALESF1"
      },
      {
       "roles": [
@@ -405,7 +638,7 @@
         "loginName": "Sales EMEA Visitors"
        }
       },
-      "id": "grp-sales-emea-2"
+      "id": "grp-sales-emea-2-01HBSALESF1"
      },
      {
       "id": "link-51",
@@ -423,7 +656,22 @@
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-board/root/permissions",
+   "path": "/v1.0/drives/b!hb-board/items/01HBBOARDF1/permissions",
+   "once": true,
+   "status": 429,
+   "headers": {
+    "Retry-After": "1"
+   },
+   "body": {
+    "error": {
+     "code": "TooManyRequests",
+     "message": "Sample: too many requests. Retry after 1 second."
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-board/items/01HBBOARDF1/permissions",
    "status": 200,
    "body": {
     "value": [
@@ -438,7 +686,7 @@
         "loginName": "Board Owners"
        }
       },
-      "id": "grp-board-0"
+      "id": "grp-board-0-01HBBOARDF1"
      },
      {
       "roles": [
@@ -451,7 +699,7 @@
         "loginName": "Board Members"
        }
       },
-      "id": "grp-board-1"
+      "id": "grp-board-1-01HBBOARDF1"
      },
      {
       "roles": [
@@ -464,7 +712,7 @@
         "loginName": "Board Visitors"
        }
       },
-      "id": "grp-board-2"
+      "id": "grp-board-2-01HBBOARDF1"
      },
      {
       "id": "link-61",
@@ -482,7 +730,7 @@
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-it-ops/root/permissions",
+   "path": "/v1.0/drives/b!hb-it-ops/items/01HBITOPSF1/permissions",
    "status": 200,
    "body": {
     "value": []
@@ -490,7 +738,7 @@
   },
   {
    "method": "GET",
-   "path": "/v1.0/drives/b!hb-marketing/root/permissions",
+   "path": "/v1.0/drives/b!hb-marketing/items/01HBMKTF1/permissions",
    "status": 200,
    "body": {
     "value": [
@@ -505,7 +753,7 @@
         "loginName": "Marketing Owners"
        }
       },
-      "id": "grp-marketing-0"
+      "id": "grp-marketing-0-01HBMKTF1"
      },
      {
       "roles": [
@@ -518,7 +766,7 @@
         "loginName": "Marketing Members"
        }
       },
-      "id": "grp-marketing-1"
+      "id": "grp-marketing-1-01HBMKTF1"
      },
      {
       "roles": [
@@ -531,7 +779,7 @@
         "loginName": "Marketing Visitors"
        }
       },
-      "id": "grp-marketing-2"
+      "id": "grp-marketing-2-01HBMKTF1"
      },
      {
       "id": "link-81",
@@ -549,6 +797,90 @@
         }
        }
       ]
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-legal/items/01HBLEGALF1/permissions",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "roles": [
+       "owner"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "Legal Owners",
+        "id": "3",
+        "loginName": "Legal Owners"
+       }
+      },
+      "id": "grp-legal-0-01HBLEGALF1"
+     },
+     {
+      "roles": [
+       "write"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "Legal Members",
+        "id": "4",
+        "loginName": "Legal Members"
+       }
+      },
+      "id": "grp-legal-1-01HBLEGALF1"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1.0/drives/b!hb-legal/items/01HBLEGALF2/permissions",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "roles": [
+       "owner"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "Legal Owners",
+        "id": "3",
+        "loginName": "Legal Owners"
+       }
+      },
+      "id": "grp-legal-0-01HBLEGALF2"
+     },
+     {
+      "roles": [
+       "write"
+      ],
+      "grantedToV2": {
+       "siteGroup": {
+        "displayName": "Legal Members",
+        "id": "4",
+        "loginName": "Legal Members"
+       }
+      },
+      "id": "grp-legal-1-01HBLEGALF2"
+     },
+     {
+      "id": "eeeu-legal",
+      "roles": [
+       "read"
+      ],
+      "grantedToV2": {
+       "siteUser": {
+        "displayName": "Everyone except external users",
+        "email": "",
+        "id": "<site-user-id>",
+        "loginName": "c:0-.f|rolemanager|spo-grid-all-users/<tenant-id>"
+       }
+      }
      }
     ]
    }

@@ -218,10 +218,11 @@ const MGCLive = (() => {
         ss.result = res;
         ss.ticks = new Map(res.carry.map(c => [c.key, c.tick]));
         const ok = res.rows.filter(r => !r._error).length;
-        ss.state = res.refused ? 'blocked' : (res.errors.length && !ok) ? 'failed' : 'done';
+        const read = res.read ?? ok;   // rows read, before the step's own filter (live.show) picks the ones to show
+        ss.state = res.refused ? 'blocked' : (res.errors.length && !read) ? 'failed' : 'done';
         if (res.refused) ss.error = `Blocked by the read-only guard: ${res.refused} Nothing was sent.`;
         else if (ss.state === 'failed') ss.error = res.errors.join(' ');
-        setHop(R, 'page', ss.state === 'done' ? `Step ${i + 1} finished: ${ok} ${ok === 1 ? 'row' : 'rows'}${res.errors.length ? `, ${res.errors.length} problem(s)` : ''}${res.truncated ? ', not everything was read' : ''}.` : `Step ${i + 1} didn’t finish.`);
+        setHop(R, 'page', ss.state === 'done' ? `Step ${i + 1} finished: ${ok} ${ok === 1 ? 'row' : 'rows'}${read > ok ? ` (of ${read} read)` : ''}${res.errors.length ? `, ${res.errors.length} problem(s)` : ''}${res.truncated ? ', not everything was read' : ''}.` : `Step ${i + 1} didn’t finish.`);
       } catch (e) {
         ss.state = 'failed'; ss.error = msgOf(e);
         ss.result = null; ss.ticks = new Map();   // not the last run's results under this run's error
@@ -571,7 +572,7 @@ const MGCLive = (() => {
           h('thead', {}, h('tr', {}, cols.map(c => h('th', {scope: 'col'}, c.label)))),
           h('tbody', {}, rows.slice(0, ROWS_SHOWN).map(r => h('tr', {class: r._error ? 'err' : ''}, cols.map(c => h('td', {}, MGCRunner.cell(r, c)))))))));
         if (rows.length > ROWS_SHOWN) out.push(h('p', {class: 'lnote'}, `Showing ${ROWS_SHOWN} of ${rows.length} rows. Export CSV has them all.`));
-      } else if (!res.empty) out.push(h('p', {class: 'lnote'}, 'No results.'));
+      } else if (!res.empty) out.push(h('p', {class: 'lnote'}, (lv.show && lv.show.empty) || 'No results.'));
       if (lv.carry && res.carry.length) {
         const list = h('ul', {class: 'lcarry'});
         const count = h('span', {class: 'lnote'});

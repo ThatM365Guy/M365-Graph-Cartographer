@@ -34,6 +34,15 @@
       "createdDateTime": "2025-02-27T13:10:00Z",
       "lastModifiedDateTime": "2026-11-21T09:00:00Z",
       "description": ""
+     },
+     {
+      "id": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,1a2b3c4d-9999-4aaa-8bbb-000000000009",
+      "name": "legal",
+      "displayName": "Legal",
+      "webUrl": "https://hollowbrook.sharepoint.example/sites/legal",
+      "createdDateTime": "2023-05-15T11:30:00Z",
+      "lastModifiedDateTime": "2026-11-21T09:00:00Z",
+      "description": "Sample site: no sharing links, one file shared with Everyone except external users."
      }
     ]
    }
