@@ -2,9 +2,9 @@
 
 What changed in each release of M365 Graph Cartographer. Versions follow [semantic versioning](https://semver.org/); the number lives in `data/version.json`.
 
-## 1.1.1 (30 November 2026)
+## 1.2.0 (30 November 2026)
 
-Fixes from the first run of a scenario script in a dev tenant (the Copilot oversharing check). The scripts are marked "Changed since last test" until they are run again.
+Fixes from the first run of a scenario script in a dev tenant (the Copilot oversharing check), and an optional deep scan for it. The scripts are marked "Changed since last test" until they are run again.
 
 ### New
 
