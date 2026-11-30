@@ -5,9 +5,9 @@
   "curatedOn": "2026-11-30",
   "phase": "Purview covered in depth from 0.3.0: information protection, records, eDiscovery, audit, privacy and the data security API, with what Graph does not cover.",
   "note": "Hand-written content lives here. The scanner never edits this file; it writes graph-map.json alongside it.",
-  "generatedAt": "2026-11-30T16:47:51+00:00",
+  "generatedAt": "2026-11-30T16:59:09+00:00",
   "scan": {
-   "at": "2026-11-30T16:30:54+00:00",
+   "at": "2026-11-30T16:59:09+00:00",
    "v1EntityTypes": 1264,
    "betaEntityTypes": 2625,
    "permissionsCatalogue": {
@@ -101993,7 +101993,7 @@
   }
  },
  "coverage": {
-  "at": "2026-11-30T16:30:54+00:00",
+  "at": "2026-11-30T16:59:09+00:00",
   "v1Types": 1264,
   "betaOnlyTypes": 1369,
   "onMap": 1264,
