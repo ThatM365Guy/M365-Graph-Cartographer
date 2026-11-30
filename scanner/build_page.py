@@ -260,9 +260,11 @@ SCOPE_RX = re.compile(r"^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)*\.Read(\.All)?$"
 WRITE_WORDS = re.compile(r"(^|[.-])(ReadWrite|Write|Send|Manage|FullControl|Create|Delete|Update)([.-]|$)", re.I)
 PLACEHOLDER_RX = re.compile(r"\{([A-Za-z0-9_.]+)\}")
 LIVE_KEYS = {"says", "scopes", "whyScope", "caveat", "input", "from", "calls", "columns", "counts", "carry", "skip", "notes",
-             "derive", "unique", "show", "skipWhen"}
+             "derive", "unique", "show", "skipWhen", "lookup"}
 # The rules a live block can apply to its rows (live.derive); the same names as RULES in web/live/runner.js.
-DERIVE_RULES = {"broadPermission", "grantedTo", "stripHighlights", "siteOf", "fileExtension", "labelSkipReason", "sensitivityLabels"}
+DERIVE_RULES = {"broadPermission", "grantedTo", "stripHighlights", "siteOf", "fileExtension", "labelSkipReason", "sensitivityLabels",
+                "labelNames"}
+LOOKUP_KEYS = {"method", "url", "rows", "as", "pages", "what", "scopes", "optional", "missing", "failNote"}
 CALL_KEYS = {"method", "url", "body", "rows", "as", "batch", "pages", "pageBy", "format", "what", "keepEmpty", "perItemErrors", "notes"}
 CARRY_KEYS = {"name", "key", "label", "keep", "tick", "max", "help", "tickOnly"}
 
@@ -377,8 +379,10 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                 derive = []
             before, bad = set(), set()
             for d in derive:
-                ok = (isinstance(d, dict) and {"as", "rule", "from"} <= set(d) <= {"as", "rule", "from", "before"}
-                      and all(isinstance(d[k], str) for k in ("as", "rule", "from")) and d.get("before", True) is True)
+                frm_ok = isinstance(d, dict) and (isinstance(d.get("from"), str)
+                                                  or (isinstance(d.get("from"), list) and d["from"] and all(isinstance(x, str) for x in d["from"])))
+                ok = (isinstance(d, dict) and {"as", "rule", "from"} <= set(d) <= {"as", "rule", "from", "before"} and frm_ok
+                      and all(isinstance(d[k], str) for k in ("as", "rule")) and d.get("before", True) is True)
                 if not ok:
                     errors.append(f"{where}: each 'derive' entry is {{as, rule, from}}, with before: true for one that runs before the calls")
                     bad.add(id(d))
@@ -386,7 +390,7 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                     errors.append(f"{where}: derive rule '{d['rule']}' is not one the runner has ({', '.join(sorted(DERIVE_RULES))})")
                     bad.add(id(d))
                 elif d.get("before"):
-                    if d["from"].split(".")[0].split("[")[0] not in names:
+                    if any(f.split(".")[0].split("[")[0] not in names for f in ([d["from"]] if isinstance(d["from"], str) else d["from"])):
                         errors.append(f"{where}: derive '{d['as']}' runs before the calls, so it can only read what the step has then")
                     elif not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", d["as"]) or d["as"] in names:
                         errors.append(f"{where}: derive 'as' must be a new name, not '{d['as']}'")
@@ -395,6 +399,22 @@ def live_problems(graph_map: dict, allow: dict) -> list:
                         before.add(d["as"])
             if "skipWhen" in lv and lv["skipWhen"] not in before:
                 errors.append(f"{where}: 'skipWhen' names a field from a derive entry with before: true")
+            lk = lv.get("lookup")
+            if lk is not None:
+                lk_ok = (isinstance(lk, dict) and {"method", "url", "as", "scopes", "missing", "failNote"} <= set(lk) <= LOOKUP_KEYS
+                         and lk["method"] == "GET" and isinstance(lk["url"], str) and re.fullmatch(r"/(v1\.0|beta)/[^\s{}]+", lk["url"])
+                         and isinstance(lk["as"], str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", lk["as"]) and lk["as"] not in names
+                         and isinstance(lk["scopes"], list) and lk["scopes"] and all(isinstance(x, str) for x in lk["scopes"])
+                         and isinstance(lk["missing"], str) and isinstance(lk["failNote"], str)
+                         and (("pages" not in lk) or (isinstance(lk["pages"], int) and 1 <= lk["pages"] <= 20))
+                         and isinstance(lk.get("optional", False), bool))
+                if not lk_ok:
+                    errors.append(f"{where}: 'lookup' is {{method: GET, url, as, scopes, missing, failNote}} (and may have rows, pages, what, optional), "
+                                  "with an address under /v1.0/ or /beta/ and no placeholders")
+                elif not isinstance(scopes, list) or not set(lk["scopes"]) <= set(scopes):
+                    errors.append(f"{where}: the lookup's scopes must also be in the step's 'scopes', so the how-to and the guard see them")
+                else:
+                    names.add(lk["as"])
             for j, c in enumerate(calls, 1):
                 cw = f"{where} call {j}"
                 if not isinstance(c, dict):

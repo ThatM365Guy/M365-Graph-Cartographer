@@ -4,6 +4,11 @@ What changed in each release of M365 Graph Cartographer. Versions follow [semant
 
 ## 1.2.3 (30 November 2026)
 
+### New
+
+- **Label names, step 4.** A new **Label** column shows each file's label by name, as "Parent / Label" for a sublabel, beside the **Label ID** column. Export CSV keeps both. The names come from the tenant's label list, read once per run (`GET /security/dataSecurityAndGovernance/sensitivityLabels`, delegated SensitivityLabel.Read, which always needs admin consent). An ID that isn't in the list shows as "Unknown label (<id>)". If the list can't be read, the step still runs: it shows the IDs, "Name not read" in the Label column, and one line saying an admin needs to approve SensitivityLabel.Read. The step's own permission prompt still asks only for Files.Read.All.
+- **Label names in the scripts.** `label-copilot-readiness.ps1` (step 1 now reads the list with `Invoke-MgGraphRequest`, so it no longer needs the Microsoft.Graph.Security module) and `dlp-incident-triage.ps1` (which adds SensitivityLabel.Read to its scopes) show the same names, following `@odata.nextLink`. Their CSV files have a Label column beside the label ID.
+
 ### Changed
 
 - **Labels, step 4.** Skipped files and folders now stay in the order they were ticked in step 3, among the files that were read, instead of all coming at the end. The table shows the first 200 rows, so before, most skipped rows only appeared in Export CSV.

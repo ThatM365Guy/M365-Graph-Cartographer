@@ -1,6 +1,48 @@
 {
- "about": "Step 4, labels: the labels on each file, in the shape Microsoft Graph really answers with ({\"labels\": [...]} at the top level; Learn's example wraps it in value). One file is locked (423). On the Board site the CSV file, the folder and the PNG image are skipped without a request, and the PDF answers 415, as it does when PDF label support is off in the tenant.",
+ "about": "Step 4, labels: the labels on each file, in the shape Microsoft Graph really answers with ({\"labels\": [...]} at the top level; Learn's example wraps it in value). One file is locked (423). On the Board site the CSV file, the folder and the PNG image are skipped without a request, and the PDF answers 415, as it does when PDF label support is off in the tenant. The tenant's label list has General, and Confidential with two sublabels (Finance and HR); the Sales EMEA file's label (…09e1) isn't in it, so it shows as an unknown label.",
  "responses": [
+  {
+   "method": "GET",
+   "path": "/v1.0/security/dataSecurityAndGovernance/sensitivityLabels",
+   "status": 200,
+   "body": {
+    "value": [
+     {
+      "id": "c0a8f1e2-0000-4000-8000-000000000001",
+      "name": "General",
+      "displayName": "General",
+      "priority": 0,
+      "isAppliable": true,
+      "sublabels": []
+     },
+     {
+      "id": "c0a8f1e2-0000-4000-8000-00000000c0f0",
+      "name": "Confidential",
+      "displayName": "Confidential",
+      "priority": 1,
+      "isAppliable": false,
+      "sublabels": [
+       {
+        "id": "c0a8f1e2-0000-4000-8000-00000000c0f1",
+        "name": "Confidential-Finance",
+        "displayName": "Finance",
+        "priority": 2,
+        "isAppliable": true,
+        "sublabels": []
+       },
+       {
+        "id": "c0a8f1e2-0000-4000-8000-0000000000ac",
+        "name": "Confidential-HR",
+        "displayName": "HR",
+        "priority": 3,
+        "isAppliable": true,
+        "sublabels": []
+       }
+      ]
+     }
+    ]
+   }
+  },
   {
    "method": "POST",
    "path": "/v1.0/drives/b!hb-finance/items/01HBFINANCE000/extractSensitivityLabels",
