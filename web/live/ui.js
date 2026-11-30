@@ -31,6 +31,8 @@ const MGCLive = (() => {
   const LOCAL = () => localStorage, SESSION = () => sessionStorage;
   const store = (areaOf, k, v) => { try { const area = areaOf(); if (v === undefined) return area.getItem(k); if (v === null) area.removeItem(k); else area.setItem(k, v); } catch (e) { return null; } return null; };
   const msgOf = e => String((e && (e.errorMessage || e.message)) || e || 'Unknown error');
+  // "1 problem", "2 problems": every item that failed counts, even when several failed with the same words.
+  const nOf = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const time = t => { try { return new Date(t).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', second: '2-digit'}); } catch (e) { return ''; } };
 
   function mount(ctx){
@@ -217,12 +219,13 @@ const MGCLive = (() => {
         const res = await engine(R, i).runStep(lv, {input: ss.input, carried});
         ss.result = res;
         ss.ticks = new Map(res.carry.map(c => [c.key, c.tick]));
-        const ok = res.rows.filter(r => !r._error).length;
+        const ok = res.rows.filter(r => !r._error && !r._skipped).length;
         const read = res.read ?? ok;   // rows read, before the step's own filter (live.show) picks the ones to show
-        ss.state = res.refused ? 'blocked' : (res.errors.length && !read) ? 'failed' : 'done';
+        const problems = res.problems ?? res.errors.length, skipped = res.skipped || 0;
+        ss.state = res.refused ? 'blocked' : (res.errors.length && !read && !skipped) ? 'failed' : 'done';
         if (res.refused) ss.error = `Blocked by the read-only guard: ${res.refused} Nothing was sent.`;
         else if (ss.state === 'failed') ss.error = res.errors.join(' ');
-        setHop(R, 'page', ss.state === 'done' ? `Step ${i + 1} finished: ${ok} ${ok === 1 ? 'row' : 'rows'}${read > ok ? ` (of ${read} read)` : ''}${res.errors.length ? `, ${res.errors.length} problem(s)` : ''}${res.truncated ? ', not everything was read' : ''}.` : `Step ${i + 1} didn’t finish.`);
+        setHop(R, 'page', ss.state === 'done' ? `Step ${i + 1} finished: ${nOf(ok, 'row', 'rows')}${read > ok ? ` (of ${read} read)` : ''}${problems ? `, ${nOf(problems, 'problem', 'problems')}` : ''}${skipped ? `, ${skipped} skipped` : ''}${res.truncated ? ', not everything was read' : ''}.` : `Step ${i + 1} didn’t finish.`);
       } catch (e) {
         ss.state = 'failed'; ss.error = msgOf(e);
         ss.result = null; ss.ticks = new Map();   // not the last run's results under this run's error
@@ -250,8 +253,9 @@ const MGCLive = (() => {
         } else if ((lv.calls || []).length) {
           SEL.set(s.id, i); refresh();   // show each step on the right as it runs
           const st = await runOne(s, i, true, R), ss = stepOf(R, i);
-          const rows = ss.result ? ss.result.rows.filter(r => !r._error).length : 0;
-          R.summary.push({i, label, state: st, why: st === 'done' ? `${rows} ${rows === 1 ? 'row' : 'rows'}${ss.result.errors.length ? `; ${ss.result.errors.length} problem(s), see the step` : ''}${ss.result.truncated ? '; not everything was read, see the step' : ''}` : (ss.error || ss.note)});
+          const res = ss.result, rows = res ? res.rows.filter(r => !r._error && !r._skipped).length : 0;
+          const problems = res ? res.problems ?? res.errors.length : 0, skipped = res ? res.skipped || 0 : 0;
+          R.summary.push({i, label, state: st, why: st === 'done' ? `${nOf(rows, 'row', 'rows')}${problems ? `; ${nOf(problems, 'problem', 'problems')}, see the step` : ''}${skipped ? `; ${skipped} skipped, see the step` : ''}${res.truncated ? '; not everything was read, see the step' : ''}` : (ss.error || ss.note)});
           if (st === 'stopped') { paintSummary(); break; }
         }
         for (const k of lv.skip || []) R.summary.push({i, label, state: 'skipped', why: `${k.what}: ${k.why}`});
@@ -417,15 +421,21 @@ const MGCLive = (() => {
     }
     function stepPanel(s, i){
       const st = s.steps[i], n = N[st.node] || {};
+      // Previous and Next sit beside "Step n of m"; a copy at the bottom saves scrolling back up past a long table.
+      // Each copy has its own data-fk, so refresh() puts focus back on the one that was used.
+      const nav = (cls, end) => h('div', {class: cls},
+        h('button', {class: 'pbtn', type: 'button', 'data-fk': 'prev' + end, disabled: i === 0, onclick: () => { SEL.set(s.id, i - 1); refresh(); }}, '← Previous step'),
+        h('button', {class: 'pbtn', type: 'button', 'data-fk': 'next' + end, disabled: i === s.steps.length - 1, onclick: () => { SEL.set(s.id, i + 1); refresh(); }}, 'Next step →'));
       const wrap = h('div', {class: 'rp-card rp-step'},
-        h('p', {class: 'lnote'}, `Step ${i + 1} of ${s.steps.length}`, ctx.where && N[st.node] ? ` · ${ctx.where(n)}` : ''),
+        h('div', {class: 'rp-head'},
+          h('p', {class: 'lnote'}, `Step ${i + 1} of ${s.steps.length}`, ctx.where && N[st.node] ? ` · ${ctx.where(n)}` : ''),
+          nav('lbtns', '')),
         h('h2', {id: 'rpStepTitle'}, n.label || `Step ${i + 1}`),
         st.do ? h('p', {class: 'lnote'}, 'In the scenario: ', st.do) : null);
       const body = h('div', {class: 'lstep'});
       renderStep(body, s, i);
-      wrap.append(body, h('div', {class: 'lbtns rp-nav'},
-        h('button', {class: 'pbtn', type: 'button', 'data-fk': 'prev', disabled: i === 0, onclick: () => { SEL.set(s.id, i - 1); refresh(); }}, '← Previous step'),
-        h('button', {class: 'pbtn', type: 'button', 'data-fk': 'next', disabled: i === s.steps.length - 1, onclick: () => { SEL.set(s.id, i + 1); refresh(); }}, 'Next step →')));
+      wrap.append(body);
+      if (stepOf(runOf(s.id), i).result) wrap.append(nav('lbtns rp-nav', '-end'));   // only when there are results to scroll past
       return wrap;
     }
     function setupCard(s){
@@ -562,7 +572,9 @@ const MGCLive = (() => {
       const res = ss.result, out = [];
       out.push(h('div', {class: 'lcounts'}, res.counts.map(c => h('div', {class: 'tile'}, h('b', {}, String(c.value)), h('span', {}, c.label)))));
       if (res.empty) out.push(h('p', {class: 'lnote'}, res.empty));
-      if (res.errors.length && ss.state === 'done') out.push(h('p', {class: 'lerr'}, `${res.errors.length} problem(s) on some items: `, res.errors.join(' ')));
+      const problems = res.problems ?? res.errors.length;
+      if (res.errors.length && ss.state === 'done') out.push(h('p', {class: 'lerr'}, `${nOf(problems, 'item', 'items')} had a problem: `, res.errors.join(' ')));
+      if (res.skipped) out.push(h('p', {class: 'lnote'}, `${nOf(res.skipped, 'item was', 'items were')} skipped and not sent. The table says why.`));
       if (res.truncated) out.push(h('p', {class: 'lerr'}, h('b', {}, 'Not everything was read. '),
         `Microsoft Graph had more results than MGC reads in one run (${res.truncated} ${res.truncated === 1 ? 'request' : 'requests'} stopped at the page limit). The counts and the table cover only what was read, so don’t treat them as complete.`));
       const rows = res.rows;
@@ -570,7 +582,7 @@ const MGCLive = (() => {
         const cols = lv.columns;
         out.push(h('div', {class: 'ltable'}, h('table', {class: 'rt'},
           h('thead', {}, h('tr', {}, cols.map(c => h('th', {scope: 'col'}, c.label)))),
-          h('tbody', {}, rows.slice(0, ROWS_SHOWN).map(r => h('tr', {class: r._error ? 'err' : ''}, cols.map(c => h('td', {}, MGCRunner.cell(r, c)))))))));
+          h('tbody', {}, rows.slice(0, ROWS_SHOWN).map(r => h('tr', {class: r._error ? 'err' : r._skipped ? 'skp' : ''}, cols.map(c => h('td', {}, MGCRunner.cell(r, c)))))))));
         if (rows.length > ROWS_SHOWN) out.push(h('p', {class: 'lnote'}, `Showing ${ROWS_SHOWN} of ${rows.length} rows. Export CSV has them all.`));
       } else if (!res.empty) out.push(h('p', {class: 'lnote'}, (lv.show && lv.show.empty) || 'No results.'));
       if (lv.carry && res.carry.length) {
@@ -585,10 +597,14 @@ const MGCLive = (() => {
           list.append(h('li', {}, cb, h('label', {for: id}, it.label)));
         }
         recount();
-        const all = v => { for (const it of res.carry) ss.ticks.set(it.key, v); list.querySelectorAll('input').forEach(x => { x.checked = v; }); recount(); };
+        // pick(it) says whether an item is ticked; the boxes are found in the same order as res.carry
+        const set = pick => { const boxes = list.querySelectorAll('input'); res.carry.forEach((it, k) => { const v = !!pick(it); ss.ticks.set(it.key, v); if (boxes[k]) boxes[k].checked = v; }); recount(); };
+        // carry.tickOnly: a rule that returns '' for the items worth ticking (labelSkipReason: files that can carry a label)
+        const only = lv.carry.tickOnly, rule = only && MGCRunner.RULES[only.rule];
         out.push(h('details', {class: 'sm', open: true}, h('summary', {}, `Carry forward: ${lv.carry.name}`),
           lv.carry.help ? h('p', {class: 'lnote'}, lv.carry.help) : null,
-          h('div', {class: 'lbtns'}, h('button', {class: 'pbtn', type: 'button', onclick: () => all(true)}, 'Tick all'), h('button', {class: 'pbtn', type: 'button', onclick: () => all(false)}, 'Tick none'), count),
+          h('div', {class: 'lbtns'}, h('button', {class: 'pbtn', type: 'button', onclick: () => set(() => true)}, 'Tick all'), h('button', {class: 'pbtn', type: 'button', onclick: () => set(() => false)}, 'Tick none'),
+            rule ? h('button', {class: 'pbtn', type: 'button', onclick: () => set(it => !MGCRunner.text(rule(it.value)))}, only.label) : null, count),
           list));
       }
       out.push(h('div', {class: 'lbtns'}, h('button', {class: 'pbtn', type: 'button', onclick: () => exportCsv(s, i)}, 'Export CSV'),
@@ -608,7 +624,12 @@ const MGCLive = (() => {
       const fk = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fk : null;
       renderPage(page, current);
       ['.rp-side', '.rp-main'].forEach((q, k) => { const x = page.querySelector(q); if (x) x.scrollTop = keep[k]; });
-      if (fk) { const again = page.querySelector(`[data-fk="${fk}"]`); if (again && !again.disabled) again.focus({preventScroll: true}); }
+      if (fk) {
+        let again = page.querySelector(`[data-fk="${fk}"]`);
+        // Next on the way to the last step (or Previous to the first) is now disabled: focus the other button beside it
+        if (again && again.disabled && /^(prev|next)/.test(fk) && again.parentElement) again = [...again.parentElement.querySelectorAll('button')].find(b => !b.disabled) || again;
+        if (again && !again.disabled) again.focus({preventScroll: true});
+      }
     }
     function reset(){ afterOk = null; closeExplainer(false); }
 

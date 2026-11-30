@@ -2,6 +2,25 @@
 
 What changed in each release of M365 Graph Cartographer. Versions follow [semantic versioning](https://semver.org/); the number lives in `data/version.json`.
 
+## 1.2.2 (30 November 2026)
+
+Fixes from a tenant run of step 4 (sensitivity labels) of the Copilot oversharing check.
+
+### Fixed
+
+- **Labels that were read didn't show.** `extractSensitivityLabels` answers `{"labels": [...]}` at the top level, not inside the `value` wrapper Learn's example shows, so files whose labels were read never reached the table or the counts. The Run page, the label readiness script and the DLP triage script now read `labels`, and `value.labels` only when `labels` is missing. The sample data now has the real shape, so sample mode would have caught it.
+- **Files that can't carry a label are no longer sent.** Step 4 sends only Word, Excel and PowerPoint files (the types Learn lists for extracting and displaying a label in SharePoint and OneDrive), PDF and MP4. Folders and other file types appear as rows that say "Skipped: folder" or "Skipped: this file type can't carry a sensitivity label", with a new **Skipped** count, and no request is sent for them. The label readiness and DLP triage scripts check the same list first.
+- **A 415 on a PDF or MP4** says that label support for that file type may be switched off in the tenant.
+- **A failed read isn't "no label".** Rows with a problem leave Label IDs blank.
+- **Step 3** has **Tick only files that can carry a label**.
+- **Problem counts.** Step 2 said "1 problem(s)" when two sites had failed with the same message. Every item that fails now counts.
+- **A site with no default library** says "No default document library", not that it may have been deleted.
+- The gotcha notes on the three steps that read labels, and the Sensitivity label entry, say all this.
+
+### Changed
+
+- **Run page:** Previous step and Next step now sit beside "Step n of m" at the top of each step. A copy stays at the bottom when the step has results, so you don't have to scroll back up past a long table. When Next takes you to the last step, keyboard focus moves to Previous instead of being lost.
+
 ## 1.2.1 (30 November 2026)
 
 The Run page for the Copilot oversharing check now works the same way as the tested script.

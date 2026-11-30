@@ -101,6 +101,20 @@ async function task(t){
         columns: [{label: 'User', from: 'u.User Principal Name'}]}, {});
       return {errors: res.errors};
     }
+    case 'runWith': {   // a live block against made-up answers: [{has, status, body}], the first whose `has` is in the address
+      const sent = [];
+      const answer = url => { const a = t.answers.find(x => url.includes(x.has)); return a ? {status: a.status, body: a.body} : {status: 404, body: {error: {code: 'itemNotFound', message: 'none'}}}; };
+      const eng = R.create({allow, sleep: async () => {}, send: async req => {
+        if (/\/\$batch$/.test(req.url)) {
+          return reply(200, {responses: req.body.requests.map(r => { sent.push('batch ' + r.url); return {id: r.id, ...answer(r.url)}; })});
+        }
+        sent.push(req.method + ' ' + req.url);
+        const a = answer(req.url); return reply(a.status, a.body);
+      }});
+      const res = await eng.runStep(t.live, {input: t.input, carried: t.carried});
+      return {sent, cells: res.rows.map(r => t.live.columns.map(c => R.cell(r, c))), counts: Object.fromEntries(res.counts.map(c => [c.label, c.value])),
+              errors: res.errors, problems: res.problems, skipped: res.skipped, read: res.read, carry: res.carry.map(c => c.key)};
+    }
     case 'writeScopes': return G.writeScopesIn(t.scopes);
     case 'postNoRetry': {   // a POST is retried on 429 only; a 503 may mean it ran, so it isn't sent twice
       let n = 0; const log = [];
@@ -137,6 +151,7 @@ async function task(t){
     case 'csv': return {out: R.toCsv(t.columns, t.rows), parsed: R.parseCsv(t.text)};
     case 'rules': return t.values.map(v => R.RULES[t.rule](v));   // the rules a live block applies to its rows
     case 'ruleNames': return Object.keys(R.RULES).sort();
+    case 'labelTypes': return R.LABEL_FILE_TYPES;
     case 'derive': { const all = R.deriveRows(t.live, t.rows); return {all, shown: R.shownRows(t.live, all)}; }
     default: throw new Error('unknown task ' + t.kind);
   }

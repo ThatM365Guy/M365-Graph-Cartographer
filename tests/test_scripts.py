@@ -489,6 +489,82 @@ def read_file(path):
         return f.read()
 
 
+# Sensitivity labels (v1.2.2): which drive items are sent to extractSensitivityLabels, and how its answer is read.
+# The file types are the "extracting and displaying" list on Learn's "Enable sensitivity labels for files in SharePoint
+# and OneDrive" page (checked 30 Nov 2026), plus PDF and MP4. The runner's list (web/live/runner.js) is held to it too.
+LABEL_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "label-items.json")
+LABEL_FILE_TYPES = ["doc", "docx", "docm", "dot", "dotx", "dotm",
+                    "xls", "xlt", "xla", "xlc", "xlm", "xlw", "xlsx", "xltx", "xlsm", "xltm", "xlam", "xlsb",
+                    "ppt", "pot", "pps", "ppa", "pptx", "ppsx", "ppsxm", "potx", "ppam", "pptm", "potm", "ppsm",
+                    "pdf", "mp4"]
+LABEL_HELPERS = ["Get-FileExtension", "Get-LabelSkipReason", "Get-SensitivityLabelList", "Get-LabelReadProblem"]
+LABEL_HARNESS = r"""
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:MGC_SCRIPT, [ref]$null, [ref]$null)
+foreach ($name in @('Get-Field') + ($env:MGC_HELPERS -split ',')) {
+    $fn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $name }, $true)
+    . ([scriptblock]::Create($fn.Extent.Text))
+}
+Set-StrictMode -Version Latest
+$raw = Get-Content -Raw $env:MGC_FIXTURE
+$out = [ordered]@{}
+foreach ($shape in 'psobject', 'hashtable') {
+    $fx = if ($shape -eq 'hashtable') { $raw | ConvertFrom-Json -AsHashtable } else { $raw | ConvertFrom-Json }
+    $out[$shape] = [ordered]@{}
+    foreach ($x in @(Get-Field $fx 'items')) {
+        $item = Get-Field $x 'item'
+        $out[$shape][(Get-Field $x 'id')] = @{ reason = Get-LabelSkipReason $item; ext = Get-FileExtension $item }
+    }
+    $answers = '[{"labels":[{"sensitivityLabelId":"a"}]},{"value":{"labels":[{"sensitivityLabelId":"b"}]}},{"labels":[],"value":{"labels":[{"sensitivityLabelId":"b"}]}},{}]'
+    $parsed = if ($shape -eq 'hashtable') { $answers | ConvertFrom-Json -AsHashtable } else { $answers | ConvertFrom-Json }
+    $out[$shape]['answers'] = @($parsed | ForEach-Object { , @(@(Get-SensitivityLabelList $_) | ForEach-Object { Get-Field $_ 'sensitivityLabelId' }) })
+}
+$out['problems'] = @(
+    (Get-LabelReadProblem 'Response status code does not indicate success: 415 (Unsupported Media Type).' 'pdf'),
+    (Get-LabelReadProblem 'Response status code does not indicate success: 415 (Unsupported Media Type).' 'docx'),
+    (Get-LabelReadProblem 'Response status code does not indicate success: 423 (Locked).' 'docx'))
+$out | ConvertTo-Json -Depth 6 -Compress -EscapeHandling EscapeNonAscii
+"""
+LABEL_SCRIPTS = ["label-copilot-readiness", "dlp-incident-triage"]
+
+
+class LabelFiles(unittest.TestCase):
+    def test_every_script_that_reads_labels_uses_the_shared_helpers(self):
+        users = sorted(s["id"] for s in CURATED["scenarios"] if "extractSensitivityLabels" in code_only(read(s["id"])))
+        self.assertEqual(users, sorted(LABEL_SCRIPTS))
+        for name in LABEL_HELPERS:
+            texts = {sid: function_text(read(sid), name) for sid in LABEL_SCRIPTS}
+            self.assertTrue(all(texts.values()), name)
+            self.assertEqual(len(set(texts.values())), 1, f"{name} differs between scripts")
+        for sid in LABEL_SCRIPTS:
+            code = code_only(read(sid))
+            self.assertNotRegex(code, r"Get-Field \(Get-Field \$r 'value'\) 'labels'", f"{sid}: read labels with Get-SensitivityLabelList")
+            self.assertIn("$skip = Get-LabelSkipReason", code, sid)
+            self.assertLess(code.index("$skip = Get-LabelSkipReason"), code.index("/extractSensitivityLabels"), f"{sid}: check before calling")
+        found = re.findall(r"'([a-z0-9]+)'", function_text(read(LABEL_SCRIPTS[0]), "Get-LabelSkipReason").split("$folder =")[0])
+        self.assertEqual(found, LABEL_FILE_TYPES)
+
+    @unittest.skipUnless(os.environ.get("MGC_SKIP_PWSH") != "1" and shutil.which("pwsh"), "PowerShell 7 is not installed")
+    def test_saved_items(self):
+        expected = {x["id"]: x for x in json.loads(read_file(LABEL_FIXTURE))["items"]}
+        for sid in LABEL_SCRIPTS:
+            env = {**os.environ, "MGC_SCRIPT": script_path(sid), "MGC_FIXTURE": LABEL_FIXTURE, "MGC_HELPERS": ",".join(LABEL_HELPERS)}
+            r = subprocess.run([shutil.which("pwsh"), "-NoProfile", "-NonInteractive", "-Command", LABEL_HARNESS],
+                               capture_output=True, text=True, timeout=120, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            got = json.loads(r.stdout.strip().splitlines()[-1])
+            for shape in ("psobject", "hashtable"):
+                for iid, x in expected.items():
+                    self.assertEqual(got[shape][iid]["reason"] or None, x["expected"], f"{sid} ({shape}): {iid}")
+                    self.assertEqual(got[shape][iid]["ext"], x["ext"], f"{sid} ({shape}): {iid}")
+                self.assertEqual(got[shape]["answers"], [["a"], ["b"], [], []], f"{sid} ({shape})")
+            pdf, docx, locked = got["problems"]
+            self.assertEqual(pdf[0], "unsupported")
+            self.assertIn("may be switched off in this tenant", pdf[1])
+            self.assertNotIn("switched off", docx[1])
+            self.assertEqual(locked[0], "locked")
+
+
 class CsvDates(unittest.TestCase):
     def test_every_script_writes_dates_as_utc(self):
         for s in CURATED["scenarios"]:

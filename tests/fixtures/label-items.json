@@ -1,0 +1,21 @@
+{
+ "about": "Drive items as search and children listings return them, for the check that decides which files are sent to extractSensitivityLabels (labelSkipReason in web/live/runner.js, Get-LabelSkipReason in the scripts). Fictional names on .example hosts. expected: the skip reason, or null when the file is sent; ext: the extension both sides read.",
+ "items": [
+  {"id": "docx", "item": {"@odata.type": "#microsoft.graph.driveItem", "name": "Board minutes.docx", "webUrl": "https://t.example/sites/board/Shared%20Documents/Board%20minutes.docx"}, "ext": "docx", "expected": null},
+  {"id": "upper-case", "item": {"name": "Budget.XLSX", "file": {"mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}}, "ext": "xlsx", "expected": null},
+  {"id": "legacy-word", "item": {"name": "Old memo.doc", "file": {}}, "ext": "doc", "expected": null},
+  {"id": "show", "item": {"name": "Kiosk loop.ppsxm"}, "ext": "ppsxm", "expected": null},
+  {"id": "pdf", "item": {"name": "Strategy.pdf"}, "ext": "pdf", "expected": null},
+  {"id": "mp4", "item": {"name": "All hands.mp4", "file": {}}, "ext": "mp4", "expected": null},
+  {"id": "name-without-extension", "item": {"@odata.type": "#microsoft.graph.driveItem", "name": "web_part_test Notebook", "webUrl": "https://t.example/sites/team/designs.docx"}, "ext": "docx", "expected": null},
+  {"id": "csv", "item": {"name": "Attendance.csv", "file": {}}, "ext": "csv", "expected": "Skipped: this file type can’t carry a sensitivity label"},
+  {"id": "png", "item": {"name": "Org chart.png"}, "ext": "png", "expected": "Skipped: this file type can’t carry a sensitivity label"},
+  {"id": "txt", "item": {"name": "notes.TXT", "file": {}}, "ext": "txt", "expected": "Skipped: this file type can’t carry a sensitivity label"},
+  {"id": "folder-facet", "item": {"name": "Archive.2026", "folder": {"childCount": 3}}, "ext": "2026", "expected": "Skipped: folder"},
+  {"id": "search-folder", "item": {"@odata.type": "#microsoft.graph.driveItem", "name": "Board papers", "webUrl": "https://t.example/sites/board/Shared%20Documents/Board%20papers"}, "ext": "", "expected": "Skipped: folder"},
+  {"id": "file-without-extension", "item": {"name": "LICENSE", "file": {}}, "ext": "", "expected": "Skipped: this file type can’t carry a sensitivity label"},
+  {"id": "list-item", "item": {"@odata.type": "#microsoft.graph.listItem", "name": "Issue 12.docx"}, "ext": "docx", "expected": "Skipped: this file type can’t carry a sensitivity label"},
+  {"id": "page", "item": {"name": "Home.aspx", "webUrl": "https://t.example/sites/board/SitePages/Home.aspx"}, "ext": "aspx", "expected": "Skipped: this file type can’t carry a sensitivity label"},
+  {"id": "trailing-dot", "item": {"name": "draft."}, "ext": "", "expected": "Skipped: folder"}
+ ]
+}
