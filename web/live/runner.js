@@ -77,6 +77,86 @@ const MGCRunner = (() => {
     if (typeof tpl === 'object') { const o = {}; for (const k of Object.keys(tpl)) o[k] = fillBody(tpl[k], ctx); return o; }
     return tpl;
   }
+  /* ---------- rules a step applies to its rows (live.derive: [{as, rule, from}]) ----------
+     Each one matches a function in the scenario scripts, so the Run page and the script judge the same way. */
+  const IDENTITY_KINDS = ['siteUser', 'user', 'group', 'siteGroup'];
+  const identitySets = p => (p && typeof p === 'object')
+    ? [p.grantedToV2].concat(Array.isArray(p.grantedToIdentitiesV2) ? p.grantedToIdentitiesV2 : []).filter(x => x && typeof x === 'object')
+    : [];
+  // As Test-BroadPermission in scripts/scenarios/copilot-oversharing.ps1: why a permission opens an item to the whole
+  // organisation or to anyone, or '' when it doesn't. Anyone and organisation links count (existingAccess and users
+  // links don't). A grant counts when an identity's loginName is Everyone except external users (spo-grid-all-users)
+  // or Everyone (c:0(.s|true); display names are a fallback, used only when no identity in the grant has a loginName.
+  function broadPermission(p){
+    if (!p || typeof p !== 'object') return '';
+    const reasons = [];
+    const add = r => { if (r && !reasons.includes(r)) reasons.push(r); };
+    const scope = String((p.link && p.link.scope) || '').toLowerCase();
+    if (scope === 'anonymous') add('Anyone link');
+    else if (scope === 'organization') add('Organisation link');
+    for (const set of identitySets(p)) {
+      const ids = IDENTITY_KINDS.map(k => set[k]).filter(x => x && typeof x === 'object');
+      const logins = ids.map(x => text(x.loginName)).filter(Boolean);
+      if (logins.length) {
+        for (const l of logins) {
+          if (/spo-grid-all-users/i.test(l)) add('Everyone except external users');
+          else if (l.toLowerCase() === 'c:0(.s|true') add('Everyone');
+        }
+      } else {
+        for (const x of ids) { const n = text(x.displayName); if (/^everyone/i.test(n)) add(`${n} (display name only, no loginName)`); }
+      }
+    }
+    return reasons.join('; ');
+  }
+  // As Get-GrantedTo: every name the permission is granted to, once each, joined with ';'.
+  function grantedTo(p){
+    const names = [];
+    for (const set of identitySets(p)) for (const k of IDENTITY_KINDS) {
+      const n = set[k] && typeof set[k] === 'object' ? text(set[k].displayName) : '';
+      if (n && !names.includes(n)) names.push(n);
+    }
+    return names.join(';');
+  }
+  // Search marks the matched words with <c0>...</c0> and cuts with <ddd/>; neither belongs in a table or a CSV.
+  const stripHighlights = s => text(s).replace(/<\/?c0>|<ddd\/>/gi, '');
+  // The site a file belongs to, from its address: https://host/sites/name (or /teams/, /personal/), else the root site.
+  function siteOf(url){
+    let u; try { u = new URL(text(url)); } catch (e) { return ''; }
+    const seg = u.pathname.split('/').filter(Boolean);
+    return u.origin + (seg.length >= 2 && ['sites', 'teams', 'personal'].includes(seg[0].toLowerCase()) ? `/${seg[0]}/${seg[1]}` : '');
+  }
+  const RULES = {broadPermission, grantedTo, stripHighlights, siteOf};
+  // derive, then unique (the first row for each key stays). A row that failed is never dropped.
+  function deriveRows(live, rows){
+    const ds = live.derive || [];
+    let out = !ds.length ? rows : rows.map(r => {
+      if (r._error) return r;
+      const o = {...r};
+      for (const d of ds) o[d.as] = RULES[d.rule](get(r, d.from));
+      return o;
+    });
+    if (live.unique) {
+      const seen = new Set();
+      out = out.filter(r => {
+        if (r._error) return true;
+        const k = text(get(r, live.unique));
+        if (!k) return true;
+        if (seen.has(k)) return false;
+        seen.add(k); return true;
+      });
+    }
+    return out;
+  }
+  // live.show.where: the rows the table and the export show (counts and ticks still use every row read).
+  const shownRows = (live, rows) => live.show && live.show.where ? rows.filter(r => r._error || matches(r, live.show.where)) : rows;
+  // Graph's date-times (Z or an offset) as ISO 8601 UTC to the second, 2026-03-24T16:16:00Z, for the CSV export.
+  const DATETIME_RX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i;
+  function isoUtc(v){
+    if (typeof v !== 'string' || !DATETIME_RX.test(v)) return v;
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? v : d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  }
+
   // RFC 4180-ish CSV parser for the usage reports (handles a BOM, quotes, doubled quotes and CRLF).
   function parseCsv(s){
     s = String(s || '').replace(/^﻿/, '');
@@ -104,7 +184,7 @@ const MGCRunner = (() => {
   }
   function toCsv(columns, rows){
     const lines = [columns.map(c => csvCell(c.label)).join(',')];
-    for (const r of rows) lines.push(columns.map(c => csvCell(cell(r, c))).join(','));
+    for (const r of rows) lines.push(columns.map(c => csvCell(isoUtc(cell(r, c)))).join(','));
     return '﻿' + lines.join('\r\n') + '\r\n';
   }
   function cell(row, col){
@@ -353,8 +433,9 @@ const MGCRunner = (() => {
         if (e && e.refused) return {rows: [], counts: counts(live, []), raw, carry: [], errors: [e.message], refused: e.message};
         throw e;
       }
-      const rows = ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined));
-      return {rows, counts: counts(live, rows), raw, carry: carryItems(live, rows), errors: [...new Set(errors)], truncated};
+      // every row read feeds the counts and the ticks; live.show picks the ones the table and the export show
+      const all = deriveRows(live, ctxs.filter(c => c._error || (live.calls || []).every(call => c[call.as] !== undefined)));
+      return {rows: shownRows(live, all), read: all.filter(r => !r._error).length, counts: counts(live, all), raw, carry: carryItems(live, all), errors: [...new Set(errors)], truncated};
     }
     return {runStep, request};
   }
@@ -400,6 +481,7 @@ const MGCRunner = (() => {
     };
   }
 
-  return {create, sampleSender, headersOf, get, first, text, matches, fillUrl, fillBody, parseCsv, toCsv, csvCell, cell, counts, carryItems, retryAfter, explain, GRAPH};
+  return {create, sampleSender, headersOf, get, first, text, matches, fillUrl, fillBody, parseCsv, toCsv, csvCell, cell, counts, carryItems, retryAfter, explain,
+          RULES, deriveRows, shownRows, isoUtc, GRAPH};
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = MGCRunner;

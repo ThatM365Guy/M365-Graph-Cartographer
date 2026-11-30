@@ -44,7 +44,8 @@ async function task(t){
         if (lv.carry) carry[lv.carry.name] = res.carry;
         steps.push({rows: res.rows.length, counts: Object.fromEntries(res.counts.map(c => [c.label, c.value])), errors: res.errors,
                     refused: res.refused || null, statuses: log.map(e => e.status), inner: log.map(e => (e.inner || []).map(x => x.status)),
-                    cells: res.rows.slice(0, 3).map(r => lv.columns.map(c => R.cell(r, c)))});
+                    read: res.read, cells: res.rows.map(r => lv.columns.map(c => R.cell(r, c))),
+                    csv: R.toCsv(lv.columns, res.rows), carry: res.carry.map(c => ({label: c.label, tick: c.tick}))});
       }
       return steps;
     }
@@ -134,6 +135,9 @@ async function task(t){
     }
     case 'fillBody': return t.inputs.map(input => R.fillBody(t.body, {input, site: {webUrl: 'https://x.example/sites/a"b'}}));
     case 'csv': return {out: R.toCsv(t.columns, t.rows), parsed: R.parseCsv(t.text)};
+    case 'rules': return t.values.map(v => R.RULES[t.rule](v));   // the rules a live block applies to its rows
+    case 'ruleNames': return Object.keys(R.RULES).sort();
+    case 'derive': { const all = R.deriveRows(t.live, t.rows); return {all, shown: R.shownRows(t.live, all)}; }
     default: throw new Error('unknown task ' + t.kind);
   }
 }

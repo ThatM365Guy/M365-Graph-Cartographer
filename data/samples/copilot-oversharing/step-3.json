@@ -1,5 +1,5 @@
 {
- "about": "Step 3, sensitive files: search results for each site (matched by the path: filter in the query).",
+ "about": "Step 3, sensitive files: search results for each site (matched by the path: filter in the query). Finance returns one file twice and marks the matched words with <c0>...</c0> and <ddd/>, as search does; the runner shows it once, without the markup.",
  "responses": [
   {
    "method": "POST",
@@ -18,7 +18,7 @@
          {
           "hitId": "finance-0",
           "rank": 1,
-          "summary": "",
+          "summary": "<c0>Confidential</c0>: FY27 budget by cost centre<ddd/> headcount and <c0>confidential</c0> salary lines<ddd/>",
           "resource": {
            "@odata.type": "#microsoft.graph.driveItem",
            "id": "01HBFINANCE000",
@@ -70,6 +70,27 @@
            "lastModifiedBy": {
             "user": {
              "displayName": "Alex Placeholder"
+            }
+           },
+           "parentReference": {
+            "driveId": "b!hb-finance",
+            "siteId": "hollowbrook.sharepoint.example,8f3c2a10-5d4e-4b7a-9c61-0e2f3a4b5c6d,x"
+           }
+          }
+         },
+         {
+          "hitId": "finance-0-again",
+          "rank": 4,
+          "summary": "<c0>Confidential</c0>: FY27 budget by cost centre<ddd/> headcount and <c0>confidential</c0> salary lines<ddd/>",
+          "resource": {
+           "@odata.type": "#microsoft.graph.driveItem",
+           "id": "01HBFINANCE000",
+           "name": "FY27 budget - confidential.xlsx",
+           "webUrl": "https://hollowbrook.sharepoint.example/sites/finance/Shared%20Documents/FY27%20budget%20-%20confidential.xlsx",
+           "lastModifiedDateTime": "2026-10-01T10:00:00Z",
+           "lastModifiedBy": {
+            "user": {
+             "displayName": "Priya Sample"
             }
            },
            "parentReference": {

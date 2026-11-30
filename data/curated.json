@@ -3996,16 +3996,16 @@
     },
     {
      "node": "permission",
-     "do": "List the permissions on each site's files and keep anyone and organisation links, and grants to Everyone or Everyone except external users. The script checks the top level of the default library; with -Recurse it checks every item.",
+     "do": "List the permissions on the files and folders at the top level of each site's default library (up to 200 per site) and keep anyone and organisation links, and grants to Everyone or Everyone except external users. The script and the Run page check the same items; the script's -Recurse checks every item.",
      "note": "A full scan makes one permissions read per item, so the script sends them 20 at a time in a batch of GET requests and stops at -MaxItems, saying so. Learn doesn't confirm that delta marks a file granted directly to Everyone except external users as shared; it did in a dev-tenant test on 30 Nov 2026. -CheckAllItems reads every item when you need to be sure. For tenant-wide reviews, use SharePoint Advanced Management or Purview's oversharing assessments.",
      "ps": "Get-MgDriveItemPermission -DriveId $driveId -DriveItemId $itemId -All",
      "live": {
-      "says": "Reads who has access to the top level of each ticked site's main document library, including sharing links. Changes nothing. Sends nothing anywhere except Microsoft Graph.",
+      "says": "Reads who has access to the files and folders at the top level of each ticked site's main document library (up to 200 per site), including sharing links. Changes nothing. Sends nothing anywhere except Microsoft Graph.",
       "scopes": [
        "Files.Read.All"
       ],
       "whyScope": "Reading the sharing permissions on a library needs Files.Read.All. It is delegated, so MGC only sees what you can already see.",
-      "caveat": "Only the top level of each site's main library. Unless you own the site, Microsoft Graph only returns the permissions that apply to you, so most links won't show.",
+      "caveat": "Only the top level of each site's main library, up to 200 items per site, as the script does by default: files inside folders aren't checked (the script's -Recurse does that). Unless you own the site, Microsoft Graph only returns the permissions that apply to you, so most links won't show.",
       "from": {
        "carry": "sites",
        "as": "site"
@@ -4020,19 +4020,58 @@
        },
        {
         "method": "GET",
-        "url": "/v1.0/drives/{drive.id}/root/permissions",
+        "url": "/v1.0/drives/{drive.id}/root/children?$top=200&$select=id,name,webUrl",
+        "rows": "value",
+        "as": "item",
+        "batch": true,
+        "what": "the top-level files and folders in each library"
+       },
+       {
+        "method": "GET",
+        "url": "/v1.0/drives/{drive.id}/items/{item.id}/permissions",
         "rows": "value",
         "as": "perm",
         "batch": true,
         "pages": 3,
-        "what": "the permissions on each library",
+        "what": "the permissions on each file and folder",
         "keepEmpty": true
        }
       ],
+      "derive": [
+       {
+        "as": "broad",
+        "rule": "broadPermission",
+        "from": "perm"
+       },
+       {
+        "as": "grantees",
+        "rule": "grantedTo",
+        "from": "perm"
+       }
+      ],
+      "show": {
+       "where": {
+        "field": "broad",
+        "exists": true
+       },
+       "empty": "No anyone or organisation links, and no grants to Everyone or Everyone except external users, in what MGC could read."
+      },
       "columns": [
        {
         "label": "Site",
         "from": "site.webUrl"
+       },
+       {
+        "label": "Item",
+        "from": "item.name"
+       },
+       {
+        "label": "Reason",
+        "from": "broad"
+       },
+       {
+        "label": "Granted to",
+        "from": "grantees"
        },
        {
         "label": "Sharing link",
@@ -4045,22 +4084,7 @@
        },
        {
         "label": "Roles",
-        "from": "perm.roles",
-        "empty": "(nothing returned to you)"
-       },
-       {
-        "label": "Granted to",
-        "from": [
-         "perm.grantedToV2.user.displayName",
-         "perm.grantedToV2.group.displayName",
-         "perm.grantedToV2.siteGroup.displayName",
-         "perm.grantedToV2.siteUser.displayName",
-         "perm.grantedToIdentitiesV2[].user.displayName"
-        ]
-       },
-       {
-        "label": "Inherited from",
-        "from": "perm.inheritedFrom.path"
+        "from": "perm.roles"
        },
        {
         "label": "Problem",
@@ -4070,6 +4094,14 @@
       ],
       "counts": [
        {
+        "label": "Files and folders checked",
+        "where": {
+         "field": "item.id",
+         "exists": true
+        },
+        "distinct": "item.id"
+       },
+       {
         "label": "Permissions read",
         "where": {
          "field": "perm.id",
@@ -4077,9 +4109,9 @@
         }
        },
        {
-        "label": "Sharing links",
+        "label": "Broad permissions",
         "where": {
-         "field": "perm.link.type",
+         "field": "broad",
          "exists": true
         }
        },
@@ -4091,25 +4123,17 @@
         }
        },
        {
-        "label": "Organisation-wide links",
+        "label": "Organisation links",
         "where": {
          "field": "perm.link.scope",
          "is": "organization"
         }
        },
        {
-        "label": "Sites with a sharing link",
+        "label": "Sites with a broad permission",
         "where": {
-         "field": "perm.link.type",
+         "field": "broad",
          "exists": true
-        },
-        "distinct": "site.id"
-       },
-       {
-        "label": "Sites with nothing returned to you",
-        "where": {
-         "field": "perm.id",
-         "exists": false
         },
         "distinct": "site.id"
        }
@@ -4122,13 +4146,10 @@
        ],
        "keep": "site",
        "tick": {
-        "field": "perm.link.scope",
-        "is": [
-         "anonymous",
-         "organization"
-        ]
+        "field": "broad",
+        "exists": true
        },
-       "help": "Ticked sites go to step 3. Sites with an anyone or organisation-wide link are ticked."
+       "help": "Ticked sites go to step 3. Sites with an anyone or organisation link, or a file or folder shared with Everyone or Everyone except external users, are ticked."
       }
      }
     },
@@ -4143,7 +4164,7 @@
        "Files.Read.All"
       ],
       "whyScope": "Searching files needs Files.Read.All. It is delegated, so search only returns files you can already open.",
-      "caveat": "Search only returns files you can open. MGC reads at most 100 results for each site.",
+      "caveat": "Search only returns files you can open. MGC reads at most 100 results for each site. A file that turns up twice is shown once.",
       "input": {
        "label": "Search for",
        "default": "confidential",
@@ -4178,6 +4199,19 @@
         "what": "matching files"
        }
       ],
+      "derive": [
+       {
+        "as": "summary",
+        "rule": "stripHighlights",
+        "from": "hit.summary"
+       },
+       {
+        "as": "fileSite",
+        "rule": "siteOf",
+        "from": "hit.resource.webUrl"
+       }
+      ],
+      "unique": "hit.resource.webUrl",
       "columns": [
        {
         "label": "File",
@@ -4185,11 +4219,15 @@
        },
        {
         "label": "Site",
-        "from": "site.webUrl"
+        "from": "fileSite"
        },
        {
         "label": "Address",
         "from": "hit.resource.webUrl"
+       },
+       {
+        "label": "Summary",
+        "from": "summary"
        },
        {
         "label": "Last changed",

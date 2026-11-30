@@ -2,6 +2,17 @@
 
 What changed in each release of M365 Graph Cartographer. Versions follow [semantic versioning](https://semver.org/); the number lives in `data/version.json`.
 
+## 1.2.1 (30 November 2026)
+
+The Run page for the Copilot oversharing check now works the same way as the tested script.
+
+### Fixed
+
+- **Broad permissions, step 2.** The Run page used to look only at sharing links on each library's root. It now reads the files and folders at the top of each site's main library, up to 200 per site, as the script does by default. It flags a permission as broad when it is an anyone or organisation link, or a grant to Everyone or Everyone except external users, matched by login name (the display name only when there's none), using the same rule as the script. The table shows only the broad permissions, with a **Reason** and who they're granted to; the counts cover everything read. A site with any broad permission is ticked for step 3.
+- **Search results, step 3.** A file that turns up twice is shown once, the highlight markup search adds (`<c0>`, `<ddd/>`) is taken out, and a **Summary** column shows the cleaned text. The **Site** column now comes from each file's address.
+- **CSV export** writes dates as ISO 8601 in UTC (`2026-03-24T16:16:00Z`).
+- **Sample data** has a new Legal site with no sharing links and one file shared directly with Everyone except external users, so sample mode shows the new rule ticking it. Search samples include a duplicate and highlight markup.
+
 ## 1.2.0 (30 November 2026)
 
 Fixes from the first run of a scenario script in a dev tenant (the Copilot oversharing check), and an optional deep scan for it. The scripts are marked "Changed since last test" until they are run again.

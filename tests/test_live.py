@@ -212,17 +212,102 @@ class Runner(unittest.TestCase):
     def test_pilot_sample_run(self):
         s1, s2, s3, s4, s5 = self.runs[PILOT]
         self.assertEqual(s1["statuses"], [200, 200])                       # two pages, through @odata.nextLink
-        self.assertEqual(s1["counts"], {"Sites found": 8})
+        self.assertEqual(s1["counts"], {"Sites found": 9})
         self.assertIn(429, sum(s2["inner"], []))                           # the throttled answer was retried
-        self.assertEqual(s2["counts"]["Anyone links"], 2)
-        self.assertEqual(s2["counts"]["Organisation-wide links"], 3)
-        self.assertEqual(s2["counts"]["Permissions read"], 29)
-        self.assertEqual(s2["counts"]["Sites with nothing returned to you"], 1)   # kept, not dropped (keepEmpty)
+        self.assertEqual(s2["counts"], {"Files and folders checked": 12, "Permissions read": 40, "Broad permissions": 7,
+                                        "Anyone links": 2, "Organisation links": 3, "Sites with a broad permission": 7})
+        self.assertEqual(s2["read"], 41)   # 40 permissions + the IT Ops folder with none returned (keepEmpty): all feed counts and ticks...
+        self.assertEqual(s2["rows"], 7)                                    # ...and only the broad ones are shown
         self.assertEqual(s3["counts"]["Files found"], 10)
         self.assertEqual(s4["counts"], {"Files checked": 9, "With a label": 5, "Without a label": 4})
         self.assertEqual(len(s4["errors"]), 1)                              # the locked file, in plain words
         self.assertIn("locked", s4["errors"][0])
         self.assertEqual(s5["counts"]["Users in the report"], 6)
+
+    def test_step2_ticks_sites_by_the_broad_permission_rule(self):
+        """Legal has no sharing links; one file is shared directly with Everyone except external users (loginName
+        spo-grid-all-users). All Company's grant has only a display name, so the fallback finds it."""
+        s2 = self.runs[PILOT][1]
+        cols = [c["label"] for c in next(s for s in live_scenarios() if s["id"] == PILOT)["steps"][1]["live"]["columns"]]
+        rows = [dict(zip(cols, c)) for c in s2["cells"]]
+        legal = [r for r in rows if r["Site"].endswith("/sites/legal")]
+        self.assertEqual([(r["Item"], r["Reason"], r["Granted to"], r["Sharing link"]) for r in legal],
+                         [("Contract playbook.docx", "Everyone except external users", "Everyone except external users", "none")])
+        allco = [r["Reason"] for r in rows if r["Site"].endswith("/sites/all-company")]
+        self.assertEqual(allco, ["Everyone except external users (display name only, no loginName)"])
+        self.assertTrue(all(r["Reason"] for r in rows), "only broad rows are shown")
+        ticked = {c["label"].rsplit("/", 1)[1] for c in s2["carry"] if c["tick"]}
+        self.assertEqual(ticked, {"finance", "hr-hub", "project-larch", "all-company", "sales-emea", "board", "legal"})
+        self.assertEqual({c["label"].rsplit("/", 1)[1] for c in s2["carry"] if not c["tick"]}, {"it-ops", "marketing"})
+        self.assertIn("Reason", s2["csv"].splitlines()[0])
+
+    def test_step3_search_results_are_cleaned(self):
+        s3 = self.runs[PILOT][2]
+        cols = [c["label"] for c in next(s for s in live_scenarios() if s["id"] == PILOT)["steps"][2]["live"]["columns"]]
+        rows = [dict(zip(cols, c)) for c in s3["cells"]]
+        addresses = [r["Address"] for r in rows]
+        self.assertEqual(len(addresses), len(set(addresses)), "a file search returns twice is shown once")
+        budget = next(r for r in rows if r["File"].startswith("FY27 budget"))
+        self.assertEqual(budget["Summary"], "Confidential: FY27 budget by cost centre headcount and confidential salary lines")
+        self.assertEqual(budget["Site"], "https://hollowbrook.sharepoint.example/sites/finance")
+        self.assertNotRegex(s3["csv"], r"<c0>|</c0>|<ddd/>")
+
+    def test_broad_permission_rule_matches_the_script(self):
+        """The runner's broadPermission and grantedTo give what Test-BroadPermission and Get-GrantedTo give in the
+        scripts, on the same saved permissions response (tests/fixtures/permissions-broad.json)."""
+        sys.path.insert(0, os.path.dirname(__file__))
+        import test_scripts   # noqa: E402  (the script-side expectations, so both sides are held to one list)
+        with open(test_scripts.PERMISSIONS_FIXTURE, encoding="utf-8") as f:
+            perms = json.load(f)["value"]
+        reasons, names = harness([{"kind": "rules", "rule": "broadPermission", "values": perms},
+                                  {"kind": "rules", "rule": "grantedTo", "values": perms}])
+        self.assertEqual({p["id"]: (r or None) for p, r in zip(perms, reasons)}, test_scripts.BROAD_EXPECTED)
+        got = dict(zip((p["id"] for p in perms), names))
+        self.assertEqual(got["eeeu-grant"], "Everyone except external users")
+        self.assertEqual(got["existing-access-link"], "Ada Example")
+        self.assertEqual(got["anyone-link"], "")
+        self.assertEqual(harness([{"kind": "rules", "rule": "broadPermission", "values": [None, {}, {"link": {"scope": "ORGANIZATION"}}]}])[0],
+                         ["", "", "Organisation link"])
+
+    def test_search_clean_up_rules(self):
+        strip, site = harness([
+            {"kind": "rules", "rule": "stripHighlights", "values": ["<c0>Salary</c0> bands<ddd/>", "<C0>x</C0>", None, "a <b>b</b>"]},
+            {"kind": "rules", "rule": "siteOf", "values": [
+                "https://t.example/sites/Finance/Shared%20Documents/a.xlsx", "https://t.example/teams/Sales/x.docx",
+                "https://t-my.example/personal/ada_t_example/Documents/b.docx", "https://t.example/Shared%20Documents/c.docx",
+                "not a url", None]}])
+        self.assertEqual(strip, ["Salary bands", "x", "", "a <b>b</b>"])
+        self.assertEqual(site, ["https://t.example/sites/Finance", "https://t.example/teams/Sales",
+                                "https://t-my.example/personal/ada_t_example", "https://t.example", "", ""])
+        d = harness([{"kind": "derive", "live": {"unique": "hit.webUrl", "show": {"where": {"field": "hit.name", "exists": True}}},
+                      "rows": [{"hit": {"webUrl": "u1", "name": "a"}}, {"hit": {"webUrl": "u1", "name": "b"}},
+                               {"_error": "x"}, {"_error": "x"}, {"hit": {"webUrl": "u2"}}]}])[0]
+        self.assertEqual(len(d["all"]), 4)        # the second u1 goes; failed rows are never dropped
+        self.assertEqual(len(d["shown"]), 3)      # the row without a name isn't shown; failed rows are
+
+    def test_csv_dates_are_iso_utc(self):
+        cols = [{"label": "When", "from": "t"}, {"label": "Day", "from": "d"}, {"label": "Text", "from": "x"}]
+        out = harness([{"kind": "csv", "columns": cols, "text": "", "rows": [
+            {"t": "2026-03-24T16:16:00.1234567Z", "d": "2026-03-24", "x": "24/03/2026"},
+            {"t": "2026-03-24T17:16:00+01:00", "d": "", "x": "2026-03-24T16:16"},
+            {"t": "2026-03-24T16:16Z", "d": "", "x": "not 2026-03-24T16:16:00Z"}]}])[0]["out"]
+        self.assertEqual(out.lstrip("﻿").split("\r\n")[1:4], [
+            "2026-03-24T16:16:00Z,2026-03-24,24/03/2026",
+            "2026-03-24T16:16:00Z,,2026-03-24T16:16",
+            "2026-03-24T16:16:00Z,,not 2026-03-24T16:16:00Z"])
+
+    def test_derive_rules_are_the_same_in_the_build_and_the_runner(self):
+        self.assertEqual(harness([{"kind": "ruleNames"}])[0], sorted(build_page.DERIVE_RULES))
+        self.assertEqual(build_page.live_problems(CURATED, ALLOW), [])
+        gm = copy.deepcopy(CURATED)
+        lv = next(s for s in gm["scenarios"] if s["id"] == PILOT)["steps"][1]["live"]
+        lv["derive"] = [{"as": "x", "rule": "runAnything", "from": "perm"}]
+        self.assertTrue(any("derive rule 'runAnything'" in e for e in build_page.live_problems(gm, ALLOW)))
+        lv["derive"] = [{"as": "perm", "rule": "broadPermission", "from": "perm"}]
+        self.assertTrue(any("derive 'as' must be a new name" in e for e in build_page.live_problems(gm, ALLOW)))
+        lv["derive"] = []
+        lv["show"] = {"where": "broad"}
+        self.assertTrue(any("'show' is {where, empty}" in e for e in build_page.live_problems(gm, ALLOW)))
 
     def test_retry_after_is_respected(self):
         r = harness([{"kind": "throttle"}, {"kind": "throttleGivesUp"}])
