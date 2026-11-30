@@ -169,8 +169,9 @@ const MGCLive = (() => {
           if (flight.signal.aborted) throw new Error('You signed out, so this request was cancelled.');
           throw new Error('MGC couldn’t reach Microsoft Graph. Check your connection. A browser extension or network filter may also be blocking it.');
         }
-        // never followed: an answer that points somewhere else would leave Microsoft Graph
-        if (res.type === 'opaqueredirect') throw new Error('Microsoft Graph answered with a redirect to another address. MGC doesn’t follow redirects, so nothing more was requested.');
+        // never followed: an answer that points somewhere else would leave Microsoft Graph. The browser hides the
+        // redirect's status and address, so it is passed on as 302 with no body, and the step explains it in its own words.
+        if (res.type === 'opaqueredirect') return {status: 302, headers: res.headers, body: null, redirected: true};
         const ct = res.headers.get('content-type') || '';
         const body = ct.includes('json') ? await res.json().catch(() => null) : await res.text();
         return {status: res.status, headers: res.headers, body};

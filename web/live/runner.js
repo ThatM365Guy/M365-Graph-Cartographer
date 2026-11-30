@@ -289,6 +289,7 @@ const MGCRunner = (() => {
     const gm = graphMessage(body);
     const base = {
       400: 'Microsoft Graph did not accept the request.',
+      302: 'Microsoft Graph answered with a redirect to another address. MGC never follows a redirect, so nothing more was requested.',
       401: 'Your sign-in has expired or is not valid. Sign in again, then run the step again.',
       403: 'Microsoft Graph refused: your account does not have access to this.',
       404: 'Microsoft Graph could not find it. It may have been deleted, or you may not be able to see it.',

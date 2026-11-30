@@ -5,7 +5,7 @@
   "curatedOn": "2026-11-30",
   "phase": "Purview covered in depth from 0.3.0: information protection, records, eDiscovery, audit, privacy and the data security API, with what Graph does not cover.",
   "note": "Hand-written content lives here. The scanner never edits this file; it writes graph-map.json alongside it.",
-  "generatedAt": "2026-11-30T15:55:30+00:00",
+  "generatedAt": "2026-11-30T16:25:42+00:00",
   "scan": {
    "at": "2026-11-30T14:13:12+00:00",
    "v1EntityTypes": 1264,
@@ -97839,46 +97839,69 @@
        "Reports.Read.All"
       ],
       "whyScope": "Usage reports need Reports.Read.All. An admin has to approve it for the app, and your account also needs a reports role.",
-      "caveat": "Only users with a Copilot licence are in the report. Names can be hidden if your tenant's report settings conceal user details.",
+      "caveat": "Only users with a Copilot licence are in the report. Names can be hidden if your tenant's report settings conceal user details. The Run page reads the beta version of the report, which Learn documents as JSON from Microsoft Graph itself: in a tenant run on 30 Nov 2026 the v1.0 report answered with a redirect to a download address, which MGC never follows. Beta can change. The script reads the v1.0 report, with prompt counts and active days.",
       "calls": [
        {
         "method": "GET",
-        "url": "/v1.0/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D28')",
-        "format": "csv",
+        "url": "/beta/copilot/reports/getMicrosoft365CopilotUsageUserDetail(period='D28')",
+        "rows": "value",
         "as": "u",
         "what": "the Copilot usage report"
        }
       ],
+      "show": {
+       "empty": "No users in the report. Only users with a Microsoft 365 Copilot licence are in it, so a tenant with no Copilot licences returns an empty report."
+      },
       "columns": [
        {
         "label": "Name",
         "from": [
-         "u.Display Name",
-         "u.displayName"
+         "u.displayName",
+         "u.Display Name"
         ]
        },
        {
         "label": "User",
         "from": [
-         "u.User Principal Name",
-         "u.userPrincipalName"
+         "u.userPrincipalName",
+         "u.User Principal Name"
         ]
        },
        {
         "label": "Last activity",
         "from": [
-         "u.Last Activity Date",
-         "u.lastActivityDate"
+         "u.lastActivityDate",
+         "u.Last Activity Date"
         ],
         "empty": "none"
        },
        {
-        "label": "Active days",
-        "from": "u.Active Usage Days for all apps"
+        "label": "Copilot Chat",
+        "from": [
+         "u.copilotChatLastActivityDate",
+         "u.Copilot Chat Last Activity Date"
+        ]
        },
        {
-        "label": "Prompts",
-        "from": "u.Prompts submitted for all apps"
+        "label": "Teams",
+        "from": [
+         "u.microsoftTeamsCopilotLastActivityDate",
+         "u.Microsoft Teams Copilot Last Activity Date"
+        ]
+       },
+       {
+        "label": "Word",
+        "from": [
+         "u.wordCopilotLastActivityDate",
+         "u.Word Copilot Last Activity Date"
+        ]
+       },
+       {
+        "label": "Outlook",
+        "from": [
+         "u.outlookCopilotLastActivityDate",
+         "u.Outlook Copilot Last Activity Date"
+        ]
        }
       ],
       "counts": [
@@ -97889,8 +97912,8 @@
         "label": "Used Copilot in the period",
         "where": {
          "field": [
-          "u.Last Activity Date",
-          "u.lastActivityDate"
+          "u.lastActivityDate",
+          "u.Last Activity Date"
          ],
          "exists": true
         }
@@ -97899,15 +97922,16 @@
         "label": "No Copilot activity",
         "where": {
          "field": [
-          "u.Last Activity Date",
-          "u.lastActivityDate"
+          "u.lastActivityDate",
+          "u.Last Activity Date"
          ],
          "exists": false
         }
        }
       ],
       "notes": {
-       "403": "Reading usage reports needs a reports role as well as the permission, for example Reports Reader or AI Administrator. Learn lists Company Administrator, AI Administrator, Exchange Administrator, SharePoint Administrator, Lync Administrator, Teams Service Administrator, Teams Communications Administrator and Reports Reader. Ask an admin to assign one, then run the step again."
+       "403": "Reading usage reports needs a reports role as well as the permission, for example Reports Reader or AI Administrator. Learn lists Company Administrator, AI Administrator, Exchange Administrator, SharePoint Administrator, Lync Administrator, Teams Service Administrator, Teams Communications Administrator and Reports Reader. Ask an admin to assign one, then run the step again.",
+       "302": "Microsoft Graph sent this report as a download from another address, and the Run page never follows a redirect: it only talks to Microsoft Graph. Run the scenario's script, which saves the report as a CSV file, or open the Microsoft 365 Copilot usage report in the Microsoft 365 admin centre."
       }
      }
     }

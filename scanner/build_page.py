@@ -443,8 +443,8 @@ def live_problems(graph_map: dict, allow: dict) -> list:
             if "unique" in lv and not (isinstance(lv["unique"], str) and lv["unique"]):
                 errors.append(f"{where}: 'unique' is the path of the value that makes a row unique")
             show = lv.get("show")
-            if show is not None and not (isinstance(show, dict) and isinstance(show.get("where"), dict) and set(show) <= {"where", "empty"}
-                                         and isinstance(show.get("empty", ""), str)):
+            if show is not None and not (isinstance(show, dict) and show and set(show) <= {"where", "empty"}
+                                         and ("where" not in show or _where_ok(show["where"])) and isinstance(show.get("empty", ""), str)):
                 errors.append(f"{where}: 'show' is {{where, empty}}: the rows the table and export show, and what to say when none match")
             if calls:
                 cols = lv.get("columns")

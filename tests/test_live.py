@@ -340,6 +340,27 @@ class Runner(unittest.TestCase):
         self.assertNotIn("problem(s)", ui)
         self.assertIn("res.problems", ui)
 
+    def test_a_redirect_is_explained_not_followed(self):
+        """In a tenant run on 30 Nov 2026 the v1.0 Copilot usage report answered with a redirect. The page never follows
+        one: liveSend() passes it on as 302 with no body, and step 5 says what to do instead. Step 5 reads the beta report."""
+        live = self.pilot_step(5)
+        self.assertTrue(live["calls"][0]["url"].startswith("/beta/copilot/reports/"))
+        r = harness([{"kind": "runWith", "live": live, "answers": [{"has": "/copilot/reports/", "status": 302, "body": None}]}])[0]
+        self.assertEqual(r["problems"], 1)
+        self.assertTrue(r["errors"][0].startswith("Microsoft Graph sent this report as a download from another address"), r["errors"][0])
+        self.assertIn("script", r["errors"][0])
+        ui = read("web", "live", "ui.js")
+        self.assertIn("if (res.type === 'opaqueredirect') return {status: 302,", ui)
+        self.assertIn("redirect: 'manual'", ui)   # still never followed
+        # the beta report answered 200 with {"value": []} in the dev tenant (no Copilot licences): the step says why
+        r = harness([{"kind": "runWith", "live": live, "answers": [{"has": "/copilot/reports/", "status": 200, "body": {"value": []}}]}])[0]
+        self.assertEqual((r["cells"], r["problems"]), ([], 0))
+        self.assertIn("Copilot licence", live["show"]["empty"])
+        cols = [c["label"] for c in live["columns"]]
+        users = [dict(zip(cols, c)) for c in self.runs[PILOT][4]["cells"]]
+        self.assertEqual(next(u for u in users if u["Name"] == "Priya Sample")["Word"], "2026-11-26")
+        self.assertEqual(next(u for u in users if u["Name"] == "Alex Placeholder")["Last activity"], "none")
+
     def test_a_calls_own_note_wins_and_notes_can_depend_on_the_item(self):
         live = {"scopes": ["Files.Read.All"], "from": {"carry": "files", "as": "file"},
                 "derive": [{"as": "ext", "rule": "fileExtension", "from": "file", "before": True}],

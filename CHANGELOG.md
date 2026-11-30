@@ -16,6 +16,7 @@ Fixes from a tenant run of step 4 (sensitivity labels) of the Copilot oversharin
 - **Problem counts.** Step 2 said "1 problem(s)" when two sites had failed with the same message. Every item that fails now counts.
 - **A site with no default library** says "No default document library", not that it may have been deleted.
 - The gotcha notes on the three steps that read labels, and the Sensitivity label entry, say all this.
+- **Copilot usage, step 5.** In a tenant run the v1.0 report answered with a redirect to a download address, which the Run page never follows, so the step read nothing and showed a generic error. The Run page now reads the beta report, which Learn documents as JSON from Microsoft Graph itself, and shows each user's last activity overall and in Copilot Chat, Teams, Word and Outlook. If the answer is still a redirect, the step says so plainly and points to the script and the admin centre. The script still reads the v1.0 report. An empty report now says that only users with a Microsoft 365 Copilot licence are in it.
 
 ### Changed
 
