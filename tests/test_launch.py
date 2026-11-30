@@ -155,8 +155,12 @@ class ScriptStatus(unittest.TestCase):
         return {"tested": "2026-11-30", "sha256": build_page.script_hash(os.path.join(self.folder, name)),
                 "environment": "dev tenant", **kw}
 
-    def test_the_record_starts_empty(self):
-        self.assertEqual(json.loads(read("scripts", "tested.json")), {})
+    def test_the_real_record_is_well_formed(self):
+        """Only the owner adds entries (tools/record-test.py); each holds a date, a hash and "dev tenant", nothing else."""
+        rec = build_page.load_tested(os.path.join(ROOT, "scripts", "tested.json"), os.path.join(ROOT, "scripts", "scenarios"))
+        for name, e in rec.items():
+            self.assertEqual(sorted(e), ["environment", "sha256", "tested"], name)
+            self.assertEqual(e["environment"], "dev tenant", name)
 
     def test_hash_ignores_line_endings(self):
         crlf = build_page.script_hash(os.path.join(self.folder, "a.ps1"))
