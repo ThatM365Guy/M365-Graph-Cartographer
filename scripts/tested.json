@@ -1,1 +1,7 @@
-{}
+{
+  "copilot-oversharing.ps1": {
+    "tested": "2026-11-30",
+    "sha256": "a5f774c7620ee0140d8b7be43a41383deb5ce9d664251c2ba9d83778e2677f36",
+    "environment": "dev tenant"
+  }
+}

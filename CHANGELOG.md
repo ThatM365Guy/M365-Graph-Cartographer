@@ -2,6 +2,25 @@
 
 What changed in each release of M365 Graph Cartographer. Versions follow [semantic versioning](https://semver.org/); the number lives in `data/version.json`.
 
+## 1.2.0 (30 November 2026)
+
+Fixes from the first run of a scenario script in a dev tenant (the Copilot oversharing check), and an optional deep scan for it. The scripts are marked "Changed since last test" until they are run again.
+
+### New
+
+- **Deep scan for the Copilot oversharing check.** Step 2 still checks the top level of each site's default library by default, because a full scan makes one permissions read per item. `-Recurse` lists the whole library with delta and checks the items it marks as shared, or every item with `-CheckAllItems`. The reads go 20 at a time in a batch of GET requests, and the script waits as asked when Microsoft Graph throttles it. `-MaxItems` (5,000 per site) and `-MaxDepth` limit the scan, and the script says when either one stopped it. A new **Path** column gives each item's folder. Microsoft Learn doesn't confirm that delta marks a file shared directly with Everyone except external users. It did in a dev-tenant test on 30 Nov 2026, but one tenant isn't proof, so the help still suggests `-CheckAllItems` when you need to be sure. For tenant-wide reviews, it points to SharePoint Advanced Management and Purview's oversharing assessments.
+- **The sharing link audit** already walks every library. It gains the same guardrails: `-MaxDepth`, `-CheckAllItems`, `-MaxItems` (another name for `-MaxItemsPerDrive`), batched permission reads, waiting when throttled, the Path column, and a warning when a limit or a failed read leaves the result partial.
+
+### Fixed
+
+- **Site lookup.** `-SiteId contoso.sharepoint.com:/sites/Finance` failed with "Provided identifier is malformed", because `Get-MgSite -SiteId` doesn't accept that form. The five scripts with `-SiteId` (Copilot oversharing, guest and external access, label readiness for Copilot, ROT clean-up, sharing link audit) now read each site with a plain GET to `/sites/{id}`. `-SiteId` also takes the site's full URL (`https://contoso.sharepoint.com/sites/Finance`, even with a page or library on the end) and a site ID. A site ID typed without quotes reaches the script split at its commas; the script joins it back, or stops before signing in and asks for quotes. The PowerShell shown on the guest access and ROT clean-up steps changed the same way.
+- **Files shared with Everyone except external users were missed.** Copilot oversharing step 2 only looked at site groups and links, but Graph returns a direct grant to Everyone except external users as a site user whose login name contains `spo-grid-all-users`. Step 2, and step 4 of the sharing link audit, now flag anyone and organisation links (not existing-access or specific-people links) and grants to Everyone or Everyone except external users, matched by login name (the display name only when a grant has none). Their CSV files gain **Reason** and **GrantedTo** columns (GrantedTo replaces GrantedToGroup in the oversharing CSV), and the sharing link audit's step 4 file is now `4-broad-access.csv`.
+- **Copilot oversharing, step 2** says next to its row count that it checked only the top-level items in each site's default library, so 0 rows isn't read as "no oversharing". The guest access and label readiness steps that check the same top level say so too.
+- **Copilot oversharing, step 3 (search)** is limited to the `-SiteId` sites with a `path:` filter, and says when it searched everything you can open instead. Duplicate hits are removed, the highlight markup (`<c0>`, `<ddd/>`) is stripped from the summary, and a Site column is added. The help notes that "confidential" mostly matches sensitivity label names; a content word such as salary or passport finds more.
+- **Dates in every script's CSV files** are ISO 8601 in UTC (`2026-03-24T16:16:00Z`), not the computer's regional format.
+- **Report downloads** (Copilot usage, Microsoft 365 active users, SharePoint site usage) no longer leave a progress line behind.
+- **Footer.** "88 explained in depth" sat beside Coverage's 156 without a unit. It now reads "88 APIs (156 v1.0 types) explained in depth".
+
 ## 1.1.0 (28 November 2026)
 
 Ready to share: link previews, a phone screen, honest script status, plainer wording and a way to report problems. Links and addresses from earlier versions still work.

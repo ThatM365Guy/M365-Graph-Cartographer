@@ -15,7 +15,7 @@ Entra roles: Audit Reader or Audit Logs (Purview) for the audit search; Security
 Licence: Purview Audit (Standard). Defender XDR (with Defender for Cloud Apps) for CloudAppEvents.
 
 What it doesn't do:
-- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): auditLog/queries (step 1) and runHuntingQuery (step 2)..
+- It changes nothing in the tenant. It uses Get-Mg* cmdlets and GET requests only, plus these read-only calls that use POST (allow list in scripts/allowlist.json): auditLog/queries (step 1) and runHuntingQuery (step 2).
 - It reads audit records with AuditLogsQuery.Read.All: Learn lists narrower workload permissions (such as AuditLogsQuery-Entra.Read.All) but doesn't say which one covers CopilotInteraction records.
 - The audit search can take many minutes; the script waits up to -WaitMinutes.
 - It sends nothing anywhere except Microsoft Graph. The results stay in CSV files under -OutputFolder on this computer; keep them out of source control.
@@ -105,9 +105,29 @@ function Get-GraphCollection {
     }
 }
 
+function ConvertTo-CsvRow {
+    # Copies a row for the CSV with every date as ISO 8601 UTC (2026-03-24T16:16:00Z), whatever this PC's regional format.
+    param([Parameter(ValueFromPipeline)]$Row)
+    process {
+        $out = [ordered]@{}
+        foreach ($p in $Row.PSObject.Properties) {
+            $v = $p.Value
+            if ($v -is [datetime]) {
+                # Graph sends UTC; a date with no time zone is taken as UTC too.
+                if ($v.Kind -eq [System.DateTimeKind]::Unspecified) { $v = [datetime]::SpecifyKind($v, [System.DateTimeKind]::Utc) }
+                $v = $v.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
+            } elseif ($v -is [datetimeoffset]) {
+                $v = $v.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ', [cultureinfo]::InvariantCulture)
+            }
+            $out[$p.Name] = $v
+        }
+        [pscustomobject]$out
+    }
+}
+
 function Invoke-ReadStep {
-    # Runs one read-only step, writes its rows to <runFolder>\<Name>.csv and returns them.
-    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Body)
+    # Runs one read-only step, writes its rows to <runFolder>\<Name>.csv and returns them. -Note says what the count covers.
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][scriptblock]$Body, [string]$Note)
     try {
         $rows = @(& $Body)
     } catch {
@@ -115,8 +135,10 @@ function Invoke-ReadStep {
         return
     }
     $path = Join-Path $runFolder "$Name.csv"
-    if ($rows.Count) { $rows | Export-Csv -Path $path -NoTypeInformation -Encoding utf8 }
-    Write-Information ('{0,-44} {1,7} rows' -f $Name, $rows.Count) -InformationAction Continue
+    if ($rows.Count) { $rows | ConvertTo-CsvRow | Export-Csv -Path $path -NoTypeInformation -Encoding utf8 }
+    $line = '{0,-44} {1,7} rows' -f $Name, $rows.Count
+    if ($Note) { $line += "  ($Note)" }
+    Write-Information $line -InformationAction Continue
     return $rows
 }
 
