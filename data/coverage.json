@@ -1,18 +1,18 @@
 {
- "at": "2026-12-07T17:25:04+00:00",
- "v1Types": 1264,
- "betaOnlyTypes": 1369,
- "onMap": 1264,
+ "at": "2026-12-14T23:06:03+00:00",
+ "v1Types": 1265,
+ "betaOnlyTypes": 1385,
+ "onMap": 1265,
  "curated": 156,
- "betaOnMap": 1369,
+ "betaOnMap": 1385,
  "areas": [
   {
    "area": "deviceManagement",
    "v1": 136,
-   "betaOnly": 381,
+   "betaOnly": 382,
    "onMap": 136,
    "curated": 2,
-   "betaOnMap": 381,
+   "betaOnMap": 382,
    "onMapTypes": [
     "androidCompliancePolicy",
     "androidCustomConfiguration",
@@ -156,10 +156,10 @@
   {
    "area": "security",
    "v1": 112,
-   "betaOnly": 84,
+   "betaOnly": 90,
    "onMap": 112,
    "curated": 40,
-   "betaOnMap": 84,
+   "betaOnMap": 90,
    "onMapTypes": [
     "alert",
     "attackSimulationOperation",
@@ -485,10 +485,10 @@
   {
    "area": "users",
    "v1": 88,
-   "betaOnly": 56,
+   "betaOnly": 57,
    "onMap": 88,
    "curated": 14,
-   "betaOnMap": 56,
+   "betaOnMap": 57,
    "onMapTypes": [
     "activitiesContainer",
     "activityHistoryItem",
@@ -948,10 +948,10 @@
   {
    "area": "admin",
    "v1": 41,
-   "betaOnly": 70,
+   "betaOnly": 74,
    "onMap": 41,
    "curated": 6,
-   "betaOnMap": 70,
+   "betaOnMap": 74,
    "onMapTypes": [
     "admin",
     "adminMicrosoft365Apps",
@@ -1049,10 +1049,10 @@
   {
    "area": "teams",
    "v1": 32,
-   "betaOnly": 3,
+   "betaOnly": 5,
    "onMap": 32,
    "curated": 2,
-   "betaOnMap": 3,
+   "betaOnMap": 5,
    "onMapTypes": [
     "aadUserConversationMember",
     "anonymousGuestConversationMember",
@@ -1197,10 +1197,10 @@
   {
    "area": "authenticationMethodConfigurations",
    "v1": 18,
-   "betaOnly": 2,
+   "betaOnly": 3,
    "onMap": 18,
    "curated": 0,
-   "betaOnMap": 2,
+   "betaOnMap": 3,
    "onMapTypes": [
     "authenticationMethodConfiguration",
     "authenticationMethodTarget",
@@ -1332,12 +1332,13 @@
   },
   {
    "area": "copilot",
-   "v1": 13,
-   "betaOnly": 31,
-   "onMap": 13,
+   "v1": 14,
+   "betaOnly": 30,
+   "onMap": 14,
    "curated": 1,
-   "betaOnMap": 31,
+   "betaOnMap": 30,
    "onMapTypes": [
+    "agentRegistration",
     "aiInteraction",
     "aiInteractionHistory",
     "aiOnlineMeeting",
@@ -2122,6 +2123,16 @@
    "missing": []
   },
   {
+   "area": "conditionalAccess",
+   "v1": 0,
+   "betaOnly": 6,
+   "onMap": 0,
+   "curated": 0,
+   "betaOnMap": 6,
+   "onMapTypes": [],
+   "missing": []
+  },
+  {
    "area": "security.dlp (namespace)",
    "v1": 0,
    "betaOnly": 6,
@@ -2133,16 +2144,6 @@
   },
   {
    "area": "agentRegistry",
-   "v1": 0,
-   "betaOnly": 4,
-   "onMap": 0,
-   "curated": 0,
-   "betaOnMap": 4,
-   "onMapTypes": [],
-   "missing": []
-  },
-  {
-   "area": "conditionalAccess",
    "v1": 0,
    "betaOnly": 4,
    "onMap": 0,
@@ -2577,7 +2578,7 @@
    "workload": "identity",
    "onMap": 208,
    "curated": 14,
-   "betaOnly": 194
+   "betaOnly": 195
   },
   {
    "workload": "governance",
@@ -2589,7 +2590,7 @@
    "workload": "policies",
    "onMap": 97,
    "curated": 7,
-   "betaOnly": 31
+   "betaOnly": 34
   },
   {
    "workload": "outlook",
@@ -2607,7 +2608,7 @@
    "workload": "teams",
    "onMap": 53,
    "curated": 5,
-   "betaOnly": 17
+   "betaOnly": 19
   },
   {
    "workload": "communications",
@@ -2637,7 +2638,7 @@
    "workload": "admin",
    "onMap": 41,
    "curated": 4,
-   "betaOnly": 28
+   "betaOnly": 32
   },
   {
    "workload": "reports",
@@ -2649,13 +2650,13 @@
    "workload": "security",
    "onMap": 66,
    "curated": 5,
-   "betaOnly": 149
+   "betaOnly": 155
   },
   {
    "workload": "devices",
    "onMap": 220,
    "curated": 2,
-   "betaOnly": 505
+   "betaOnly": 506
   },
   {
    "workload": "purview",
@@ -2665,9 +2666,9 @@
   },
   {
    "workload": "ai",
-   "onMap": 29,
+   "onMap": 30,
    "curated": 3,
-   "betaOnly": 84
+   "betaOnly": 83
   }
  ],
  "purview": {
@@ -3201,6 +3202,10 @@
    "area": "identityGovernance",
    "status": "v1.0"
   },
+  "microsoft.graph.accessibleTenant": {
+   "area": "users",
+   "status": "beta only"
+  },
   "microsoft.graph.account": {
    "area": "financials",
    "status": "beta only"
@@ -3335,7 +3340,7 @@
   },
   "microsoft.graph.agentRegistration": {
    "area": "copilot",
-   "status": "beta only"
+   "status": "v1.0"
   },
   "microsoft.graph.agentRegistry": {
    "area": "agentRegistry",
@@ -4529,6 +4534,10 @@
    "area": "teams",
    "status": "v1.0"
   },
+  "microsoft.graph.channelJoinRequest": {
+   "area": "teams",
+   "status": "beta only"
+  },
   "microsoft.graph.chat": {
    "area": "chats",
    "status": "v1.0"
@@ -4876,6 +4885,14 @@
   "microsoft.graph.conditionalAccessPolicy": {
    "area": "policies",
    "status": "v1.0"
+  },
+  "microsoft.graph.conditionalAccessPolicyPlan": {
+   "area": "conditionalAccess",
+   "status": "beta only"
+  },
+  "microsoft.graph.conditionalAccessPolicyRule": {
+   "area": "conditionalAccess",
+   "status": "beta only"
   },
   "microsoft.graph.conditionalAccessRoot": {
    "area": "identity",
@@ -5594,6 +5611,10 @@
    "status": "v1.0"
   },
   "microsoft.graph.deviceCustomAttributeShellScript": {
+   "area": "deviceManagement",
+   "status": "beta only"
+  },
+  "microsoft.graph.deviceESimStatus": {
    "area": "deviceManagement",
    "status": "beta only"
   },
@@ -6601,6 +6622,18 @@
    "area": "authenticationMethodConfigurations",
    "status": "v1.0"
   },
+  "microsoft.graph.externalConfigurationDrift": {
+   "area": "admin",
+   "status": "beta only"
+  },
+  "microsoft.graph.externalConfigurationMonitor": {
+   "area": "admin",
+   "status": "beta only"
+  },
+  "microsoft.graph.externalConfigurationMonitoringResult": {
+   "area": "admin",
+   "status": "beta only"
+  },
   "microsoft.graph.externalConnection": {
    "area": "unrooted",
    "status": "beta only"
@@ -6678,6 +6711,10 @@
    "status": "beta only"
   },
   "microsoft.graph.externalTenantMonitors": {
+   "area": "admin",
+   "status": "beta only"
+  },
+  "microsoft.graph.externalTenants": {
    "area": "admin",
    "status": "beta only"
   },
@@ -9441,6 +9478,10 @@
    "area": "users",
    "status": "v1.0"
   },
+  "microsoft.graph.passwordAuthenticationMethodConfiguration": {
+   "area": "authenticationMethodConfigurations",
+   "status": "beta only"
+  },
   "microsoft.graph.passwordlessMicrosoftAuthenticatorAuthenticationMethod": {
    "area": "users",
    "status": "beta only"
@@ -10493,6 +10534,10 @@
    "area": "security",
    "status": "v1.0"
   },
+  "microsoft.graph.security.automationRoot": {
+   "area": "security",
+   "status": "beta only"
+  },
   "microsoft.graph.security.case": {
    "area": "security",
    "status": "v1.0"
@@ -10613,7 +10658,27 @@
    "area": "security",
    "status": "v1.0"
   },
+  "microsoft.graph.security.contentManagement.contentItem": {
+   "area": "security",
+   "status": "beta only"
+  },
   "microsoft.graph.security.contentManagement.contentManagementRepository": {
+   "area": "security",
+   "status": "beta only"
+  },
+  "microsoft.graph.security.contentManagement.contentPackage": {
+   "area": "security",
+   "status": "beta only"
+  },
+  "microsoft.graph.security.contentManagement.contentPackageBase": {
+   "area": "security",
+   "status": "beta only"
+  },
+  "microsoft.graph.security.contentManagement.installedContentItem": {
+   "area": "security",
+   "status": "beta only"
+  },
+  "microsoft.graph.security.contentManagement.installedContentPackage": {
    "area": "security",
    "status": "beta only"
   },
@@ -11704,6 +11769,10 @@
   "microsoft.graph.teamInfo": {
    "area": "teams",
    "status": "v1.0"
+  },
+  "microsoft.graph.teamJoinRequest": {
+   "area": "teams",
+   "status": "beta only"
   },
   "microsoft.graph.teamTemplate": {
    "area": "teamwork",

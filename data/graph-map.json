@@ -5,11 +5,11 @@
   "curatedOn": "2026-11-30",
   "phase": "Purview covered in depth from 0.3.0: information protection, records, eDiscovery, audit, privacy and the data security API, with what Graph does not cover.",
   "note": "Hand-written content lives here. The scanner never edits this file; it writes graph-map.json alongside it.",
-  "generatedAt": "2026-12-07T17:25:04+00:00",
+  "generatedAt": "2026-12-14T23:06:03+00:00",
   "scan": {
-   "at": "2026-12-07T17:25:04+00:00",
-   "v1EntityTypes": 1264,
-   "betaEntityTypes": 2625,
+   "at": "2026-12-14T23:06:03+00:00",
+   "v1EntityTypes": 1265,
+   "betaEntityTypes": 2642,
    "permissionsCatalogue": {
     "commit": "787294239c8e5775aa56317ba1986385638cff88",
     "branch": "master",
@@ -17,7 +17,7 @@
     "path": "permissions/new/permissions.json"
    },
    "learnDocs": {
-    "commit": "2ceb6e0e4c8a6d3ecf430b4eb3db582287d43638",
+    "commit": "548f7d5a6d000c1725b278d62947f9d890db896d",
     "branch": "main",
     "repo": "microsoftgraph/microsoft-graph-docs-contrib",
     "path": "api-reference/v1.0/resources"
@@ -804,6 +804,7 @@
      "refreshTokensValidFromDateTime"
     ],
     "betaOnlyNavs": [
+     "accessibleTenants",
      "analytics",
      "appConsentRequestsForApproval",
      "appRoleAssignedResources",
@@ -896,6 +897,7 @@
      "mail",
      "mailEnabled",
      "mailNickname",
+     "mailboxId",
      "membershipRule",
      "membershipRuleProcessingState",
      "onPremisesDomainName",
@@ -959,12 +961,12 @@
      "createdByAppId",
      "disableNesting",
      "isHardDeleteProtectionEnabled",
-     "mailboxId",
      "membershipRuleProcessingStatus",
      "writebackConfiguration"
     ],
     "betaOnlyNavs": [
-     "endpoints"
+     "endpoints",
+     "sponsorOf"
     ],
     "baseTypes": [
      "microsoft.graph.directoryObject",
@@ -2352,6 +2354,7 @@
      "isMembershipLimitedToOwners"
     ],
     "betaOnlyNavs": [
+     "joinRequests",
      "owners",
      "templateDefinition"
     ],
@@ -2422,6 +2425,7 @@
      "moderationSettings"
     ],
     "betaOnlyNavs": [
+     "joinRequests",
      "joinedUsers",
      "planner",
      "tags"
@@ -7175,6 +7179,53 @@
    }
   },
   {
+   "id": "gen-agentRegistration",
+   "label": "Agent registration",
+   "entityType": "microsoft.graph.agentRegistration",
+   "tier": "generated",
+   "path": "/copilot/agentRegistrations",
+   "itemPath": "/copilot/agentRegistrations/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "v1.0",
+    "props": [
+     "a2aAuthorization",
+     "agentCard",
+     "agentIdentityBlueprintId",
+     "agentIdentityId",
+     "createdBy",
+     "description",
+     "displayName",
+     "id",
+     "lastPublishedBy",
+     "managedByAppId",
+     "originatingStore",
+     "ownerIds",
+     "sourceAgentId",
+     "sourceCreatedDateTime",
+     "sourceLastModifiedDateTime"
+    ],
+    "navs": {},
+    "betaOnlyProps": [],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 1,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "ai",
+   "subservice": "copilot",
+   "area": "copilot"
+  },
+  {
    "id": "gen-agreementFile",
    "label": "Agreement file",
    "entityType": "microsoft.graph.agreementFile",
@@ -9131,7 +9182,8 @@
    },
    "links": 1,
    "betaVariants": [
-    "microsoft.graph.hardwareOathAuthenticationMethodConfiguration"
+    "microsoft.graph.hardwareOathAuthenticationMethodConfiguration",
+    "microsoft.graph.passwordAuthenticationMethodConfiguration"
    ],
    "permissions": {
     "delegated": "Policy.Read.AuthenticationMethod",
@@ -13361,6 +13413,7 @@
     "betaOnlyProps": [],
     "betaOnlyNavs": [
      "authenticationStrengths",
+     "plans",
      "settings"
     ],
     "baseTypes": [
@@ -13548,7 +13601,8 @@
     },
     "betaOnlyProps": [],
     "betaOnlyNavs": [
-     "configurationTemplates"
+     "configurationTemplates",
+     "externalTenants"
     ],
     "baseTypes": [
      "microsoft.graph.entity"
@@ -14342,7 +14396,10 @@
    "altPaths": [],
    "variants": [],
    "ops": {
-    "actions": [],
+    "actions": [
+     "approve",
+     "reject"
+    ],
     "functions": []
    },
    "scan": {
@@ -14399,7 +14456,10 @@
    "altPaths": [],
    "variants": [],
    "ops": {
-    "actions": [],
+    "actions": [
+     "approve",
+     "reject"
+    ],
     "functions": []
    },
    "scan": {
@@ -14527,13 +14587,13 @@
     "props": [],
     "navs": {
      "admin": "microsoft.graph.copilotAdmin",
+     "agentRegistrations": "microsoft.graph.agentRegistration",
      "interactionHistory": "microsoft.graph.aiInteractionHistory",
      "reports": "microsoft.graph.copilotReportRoot",
      "users": "microsoft.graph.aiUser"
     },
     "betaOnlyProps": [],
     "betaOnlyNavs": [
-     "agentRegistrations",
      "agents",
      "communications",
      "conversations",
@@ -14542,7 +14602,7 @@
     ],
     "baseTypes": []
    },
-   "links": 4,
+   "links": 5,
    "permissions": null,
    "permissionsPath": null,
    "docs": null,
@@ -15341,7 +15401,9 @@
     "navs": {
      "serviceManagementDetails": "microsoft.graph.delegatedAdminServiceManagementDetail"
     },
-    "betaOnlyProps": [],
+    "betaOnlyProps": [
+     "viewpoint"
+    ],
     "betaOnlyNavs": [],
     "baseTypes": [
      "microsoft.graph.entity"
@@ -17464,6 +17526,7 @@
      "deviceConfigurationUserStateSummaries",
      "deviceConfigurationsAllManagedDeviceCertificateStates",
      "deviceCustomAttributeShellScripts",
+     "deviceESimStatuses",
      "deviceHealthScripts",
      "deviceManagementScripts",
      "deviceShellScripts",
@@ -22453,7 +22516,9 @@
      "status"
     ],
     "navs": {},
-    "betaOnlyProps": [],
+    "betaOnlyProps": [
+     "expirationDateTime"
+    ],
     "betaOnlyNavs": [],
     "baseTypes": [
      "microsoft.graph.entity"
@@ -22505,7 +22570,9 @@
     "navs": {
      "governancePolicyTemplate": "microsoft.graph.tenantGovernancePolicyTemplate"
     },
-    "betaOnlyProps": [],
+    "betaOnlyProps": [
+     "requestType"
+    ],
     "betaOnlyNavs": [],
     "baseTypes": [
      "microsoft.graph.entity"
@@ -35406,7 +35473,8 @@
      "checkIns": "microsoft.graph.checkInClaim"
     },
     "betaOnlyProps": [
-     "isTeamsEnabled"
+     "isTeamsEnabled",
+     "mode"
     ],
     "betaOnlyNavs": [
      "children"
@@ -36107,6 +36175,7 @@
     "betaOnlyProps": [],
     "betaOnlyNavs": [
      "agenticSecurity",
+     "automation",
      "caseManagement",
      "cloudAppSecurityProfiles",
      "contentManagement",
@@ -36698,6 +36767,7 @@
     ],
     "navs": {},
     "betaOnlyProps": [
+     "contentProvenance",
      "detectorId",
      "isEnabled",
      "lastRunDetails"
@@ -42198,7 +42268,9 @@
      "version"
     ],
     "navs": {},
-    "betaOnlyProps": [],
+    "betaOnlyProps": [
+     "relationshipLifetimeInDays"
+    ],
     "betaOnlyNavs": [],
     "baseTypes": [
      "microsoft.graph.entity"
@@ -50991,6 +51063,51 @@
    }
   },
   {
+   "id": "gen-accessibleTenant",
+   "label": "Accessible tenant",
+   "entityType": "microsoft.graph.accessibleTenant",
+   "tier": "generated",
+   "path": "/users/{id}/accessibleTenants",
+   "itemPath": "/users/{id}/accessibleTenants/{id}",
+   "altPaths": [
+    "/me/accessibleTenants",
+    "/directoryObjects/{id}/microsoft.graph.user/accessibleTenants",
+    "/directory/deletedItems/{id}/microsoft.graph.user/accessibleTenants"
+   ],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "tenantId",
+     "tenantName"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": []
+   },
+   "links": 0,
+   "permissions": {
+    "delegated": "User.Read.All",
+    "application": "User.Read.All"
+   },
+   "permissionsPath": "/users/{id}/accessibletenants",
+   "docs": null,
+   "workload": "identity",
+   "subservice": "users-groups",
+   "area": "users",
+   "permCheck": {
+    "checked": [
+     "User.Read.All"
+    ],
+    "unknown": []
+   }
+  },
+  {
    "id": "gen-account",
    "label": "Account",
    "entityType": "microsoft.graph.account",
@@ -51913,53 +52030,6 @@
     ],
     "unknown": []
    }
-  },
-  {
-   "id": "gen-agentRegistration",
-   "label": "Agent registration",
-   "entityType": "microsoft.graph.agentRegistration",
-   "tier": "generated",
-   "path": "/copilot/agentRegistrations",
-   "itemPath": "/copilot/agentRegistrations/{id}",
-   "altPaths": [],
-   "variants": [],
-   "ops": {
-    "actions": [],
-    "functions": []
-   },
-   "scan": {
-    "status": "beta only",
-    "props": [],
-    "navs": {},
-    "betaOnlyProps": [
-     "a2aAuthorization",
-     "agentCard",
-     "agentIdentityBlueprintId",
-     "agentIdentityId",
-     "createdBy",
-     "description",
-     "displayName",
-     "id",
-     "lastPublishedBy",
-     "managedByAppId",
-     "originatingStore",
-     "ownerIds",
-     "sourceAgentId",
-     "sourceCreatedDateTime",
-     "sourceLastModifiedDateTime"
-    ],
-    "betaOnlyNavs": [],
-    "baseTypes": [
-     "microsoft.graph.entity"
-    ]
-   },
-   "links": 0,
-   "permissions": null,
-   "permissionsPath": null,
-   "docs": null,
-   "workload": "ai",
-   "subservice": "copilot",
-   "area": "copilot"
   },
   {
    "id": "gen-agentRegistry",
@@ -55657,6 +55727,56 @@
    }
   },
   {
+   "id": "gen-channelJoinRequest",
+   "label": "Channel join request",
+   "entityType": "microsoft.graph.channelJoinRequest",
+   "tier": "generated",
+   "path": "/teams/{id}/channels/{id}/joinRequests",
+   "itemPath": "/teams/{id}/channels/{id}/joinRequests/{id}",
+   "altPaths": [
+    "/groups/{id}/team/channels/{id}/joinRequests",
+    "/teamTemplateDefinition/{id}/teamDefinition/channels/{id}/joinRequests",
+    "/teamwork/deletedTeams/{id}/channels/{id}/joinRequests"
+   ],
+   "variants": [],
+   "ops": {
+    "actions": [
+     "approve",
+     "reject"
+    ],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "id",
+     "requester"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 0,
+   "permissions": {
+    "delegated": "ChannelMember.Read.All",
+    "application": ""
+   },
+   "permissionsPath": "/teams/{id}/channels/{id}/joinrequests/{id}",
+   "docs": null,
+   "workload": "teams",
+   "subservice": "teams-channels",
+   "area": "teams",
+   "permCheck": {
+    "checked": [
+     "ChannelMember.Read.All"
+    ],
+    "unknown": []
+   }
+  },
+  {
    "id": "gen-checklistItemV4",
    "label": "Checklist item v 4",
    "entityType": "microsoft.graph.checklistItemV4",
@@ -55972,6 +56092,8 @@
     "props": [],
     "navs": {},
     "betaOnlyProps": [
+     "certificateAlgorithm",
+     "certificateKeySize",
      "certificateStatus",
      "certificationAuthorityIssuerUri",
      "certificationAuthorityVersionNumber",
@@ -55980,6 +56102,7 @@
      "deviceName",
      "devicePlatform",
      "extendedKeyUsages",
+     "hashingAlgorithm",
      "id",
      "issuerId",
      "issuerName",
@@ -57472,6 +57595,114 @@
    }
   },
   {
+   "id": "gen-conditionalAccessPolicyPlan",
+   "label": "Conditional Access policy plan",
+   "entityType": "microsoft.graph.conditionalAccessPolicyPlan",
+   "tier": "generated",
+   "path": "/conditionalAccess/plans",
+   "itemPath": "/conditionalAccess/plans/{id}",
+   "altPaths": [
+    "/identity/conditionalAccess/plans"
+   ],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "createdDateTime",
+     "deletedDateTime",
+     "description",
+     "displayName",
+     "id",
+     "modifiedDateTime",
+     "owners",
+     "sharedConditions",
+     "tags",
+     "templateId"
+    ],
+    "betaOnlyNavs": [
+     "rules"
+    ],
+    "baseTypes": [
+     "microsoft.graph.policyDeletableItem"
+    ]
+   },
+   "links": 1,
+   "permissions": {
+    "delegated": "Policy.Read.All, Policy.Read.ConditionalAccess, Policy.ReadWrite.ConditionalAccess",
+    "application": "Policy.Read.All, Policy.Read.ConditionalAccess, Policy.ReadWrite.ConditionalAccess"
+   },
+   "permissionsPath": "/identity/conditionalaccess/plans/{id}",
+   "docs": null,
+   "workload": "policies",
+   "subservice": "conditional-access",
+   "area": "conditionalAccess",
+   "permCheck": {
+    "checked": [
+     "Policy.Read.All",
+     "Policy.Read.ConditionalAccess",
+     "Policy.ReadWrite.ConditionalAccess"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "id": "gen-conditionalAccessPolicyRule",
+   "label": "Conditional Access policy rule",
+   "entityType": "microsoft.graph.conditionalAccessPolicyRule",
+   "tier": "generated",
+   "path": "/conditionalAccess/plans/{id}/rules",
+   "itemPath": "/conditionalAccess/plans/{id}/rules/{id}",
+   "altPaths": [
+    "/identity/conditionalAccess/plans/{id}/rules"
+   ],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "conditions",
+     "controls",
+     "description",
+     "displayName",
+     "id",
+     "state"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 1,
+   "permissions": {
+    "delegated": "Policy.Read.All, Policy.Read.ConditionalAccess, Policy.ReadWrite.ConditionalAccess",
+    "application": "Policy.Read.All, Policy.Read.ConditionalAccess, Policy.ReadWrite.ConditionalAccess"
+   },
+   "permissionsPath": "/identity/conditionalaccess/plans/{id}/rules/{id}",
+   "docs": null,
+   "workload": "policies",
+   "subservice": "conditional-access",
+   "area": "conditionalAccess",
+   "permCheck": {
+    "checked": [
+     "Policy.Read.All",
+     "Policy.Read.ConditionalAccess",
+     "Policy.ReadWrite.ConditionalAccess"
+    ],
+    "unknown": []
+   }
+  },
+  {
    "id": "gen-conditionalAccessSettings",
    "label": "Conditional Access settings",
    "entityType": "microsoft.graph.conditionalAccessSettings",
@@ -57649,7 +57880,7 @@
     ],
     "baseTypes": []
    },
-   "links": 4,
+   "links": 5,
    "permissions": null,
    "permissionsPath": null,
    "docs": null,
@@ -57884,13 +58115,17 @@
      "id"
     ],
     "betaOnlyNavs": [
+     "installedPackageContents",
+     "installedPackages",
+     "packageContents",
+     "packages",
      "repositories"
     ],
     "baseTypes": [
      "microsoft.graph.entity"
     ]
    },
-   "links": 1,
+   "links": 5,
    "permissions": null,
    "permissionsPath": null,
    "docs": null,
@@ -60838,6 +61073,41 @@
     ],
     "unknown": []
    }
+  },
+  {
+   "id": "gen-deviceESimStatus",
+   "label": "Device e sim status",
+   "entityType": "microsoft.graph.deviceESimStatus",
+   "tier": "generated",
+   "path": "/deviceManagement/deviceESimStatuses",
+   "itemPath": "/deviceManagement/deviceESimStatuses/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "eSimProfiles",
+     "id",
+     "lastSyncDateTime"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 0,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "devices",
+   "subservice": "intune-admin",
+   "area": "deviceManagement"
   },
   {
    "id": "gen-deviceHealthScript",
@@ -65867,6 +66137,180 @@
    "area": "unrooted"
   },
   {
+   "id": "gen-externalConfigurationDrift",
+   "label": "External configuration drift",
+   "entityType": "microsoft.graph.externalConfigurationDrift",
+   "tier": "generated",
+   "path": "/admin/configurationManagement/externalTenants/configurationDrifts",
+   "itemPath": "/admin/configurationManagement/externalTenants/configurationDrifts/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [
+     "remediate"
+    ],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "baselineResourceDisplayName",
+     "driftedProperties",
+     "firstReportedDateTime",
+     "id",
+     "monitorId",
+     "resourceInstanceIdentifier",
+     "resourceType",
+     "resourceVersion",
+     "status",
+     "statusDetail",
+     "tenantDisplayName",
+     "tenantId"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.configurationDrift",
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 1,
+   "permissions": {
+    "delegated": "ConfigurationMonitoring.Read.All",
+    "application": "ConfigurationMonitoring.Read.All"
+   },
+   "permissionsPath": "/admin/configurationmanagement/externaltenants/configurationdrifts/{id}",
+   "docs": null,
+   "workload": "admin",
+   "subservice": "configuration-monitoring",
+   "area": "admin",
+   "permCheck": {
+    "checked": [
+     "ConfigurationMonitoring.Read.All"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "id": "gen-externalConfigurationMonitor",
+   "label": "External configuration monitor",
+   "entityType": "microsoft.graph.externalConfigurationMonitor",
+   "tier": "generated",
+   "path": "/admin/configurationManagement/externalTenants/configurationMonitors",
+   "itemPath": "/admin/configurationManagement/externalTenants/configurationMonitors/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "configurationTemplateId",
+     "configurationTemplateVersion",
+     "createdBy",
+     "createdDateTime",
+     "description",
+     "displayName",
+     "id",
+     "inactivationReason",
+     "lastModifiedBy",
+     "lastModifiedDateTime",
+     "mode",
+     "monitorId",
+     "monitorRunFrequencyInHours",
+     "parameters",
+     "runningOnBehalfOf",
+     "status",
+     "statusDetail",
+     "templateOwnerTenantId",
+     "tenantDisplayName",
+     "tenantId"
+    ],
+    "betaOnlyNavs": [
+     "baseline",
+     "template"
+    ],
+    "baseTypes": [
+     "microsoft.graph.configurationMonitor",
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 3,
+   "permissions": {
+    "delegated": "ConfigurationMonitoring.Read.All",
+    "application": "ConfigurationMonitoring.Read.All"
+   },
+   "permissionsPath": "/admin/configurationmanagement/externaltenants/configurationmonitors/{id}",
+   "docs": null,
+   "workload": "admin",
+   "subservice": "configuration-monitoring",
+   "area": "admin",
+   "permCheck": {
+    "checked": [
+     "ConfigurationMonitoring.Read.All"
+    ],
+    "unknown": []
+   }
+  },
+  {
+   "id": "gen-externalConfigurationMonitoringResult",
+   "label": "External configuration monitoring result",
+   "entityType": "microsoft.graph.externalConfigurationMonitoringResult",
+   "tier": "generated",
+   "path": "/admin/configurationManagement/externalTenants/configurationMonitoringResults",
+   "itemPath": "/admin/configurationManagement/externalTenants/configurationMonitoringResults/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "driftsCount",
+     "driftsFixed",
+     "errorDetails",
+     "id",
+     "monitorId",
+     "runCompletionDateTime",
+     "runInitiationDateTime",
+     "runStatus",
+     "statusDetail",
+     "tenantDisplayName",
+     "tenantId"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.configurationMonitoringResult",
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 1,
+   "permissions": {
+    "delegated": "ConfigurationMonitoring.Read.All",
+    "application": "ConfigurationMonitoring.Read.All"
+   },
+   "permissionsPath": "/admin/configurationmanagement/externaltenants/configurationmonitoringresults/{id}",
+   "docs": null,
+   "workload": "admin",
+   "subservice": "configuration-monitoring",
+   "area": "admin",
+   "permCheck": {
+    "checked": [
+     "ConfigurationMonitoring.Read.All"
+    ],
+    "unknown": []
+   }
+  },
+  {
    "id": "gen-externalConnection",
    "label": "External connection",
    "entityType": "microsoft.graph.externalConnection",
@@ -66149,6 +66593,43 @@
     "baseTypes": []
    },
    "links": 2,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "admin",
+   "subservice": "configuration-monitoring",
+   "area": "admin"
+  },
+  {
+   "id": "gen-externalTenants",
+   "label": "External tenants",
+   "entityType": "microsoft.graph.externalTenants",
+   "tier": "generated",
+   "path": "/admin/configurationManagement/externalTenants",
+   "itemPath": "/admin/configurationManagement/externalTenants",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "id"
+    ],
+    "betaOnlyNavs": [
+     "configurationDrifts",
+     "configurationMonitoringResults",
+     "configurationMonitors"
+    ],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 3,
    "permissions": null,
    "permissionsPath": null,
    "docs": null,
@@ -76009,6 +76490,7 @@
      "networkProtocol",
      "popProcessingRegion",
      "privateAccessDetails",
+     "privateSourceIp",
      "receivedBytes",
      "sentBytes",
      "sourceIp",
@@ -84124,6 +84606,39 @@
    "area": "security"
   },
   {
+   "id": "gen-security-automationRoot",
+   "label": "Automation root",
+   "entityType": "microsoft.graph.security.automationRoot",
+   "tier": "generated",
+   "path": "/security/automation",
+   "itemPath": "/security/automation",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "id"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 0,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "security",
+   "subservice": "hunting-posture",
+   "area": "security"
+  },
+  {
    "id": "gen-security-caseManagement-activity",
    "label": "Activity",
    "entityType": "microsoft.graph.security.caseManagement.activity",
@@ -84724,6 +85239,49 @@
    }
   },
   {
+   "id": "gen-security-contentManagement-contentItem",
+   "label": "Content item",
+   "entityType": "microsoft.graph.security.contentManagement.contentItem",
+   "tier": "generated",
+   "path": "/security/contentManagement/packages/{id}/contents",
+   "itemPath": "/security/contentManagement/packages/{id}/contents/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "contentProductId",
+     "dependencies",
+     "description",
+     "displayName",
+     "id",
+     "isDeprecated",
+     "kind",
+     "mainTemplate",
+     "packageId",
+     "packageVersion",
+     "version"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 2,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "security",
+   "subservice": "hunting-posture",
+   "area": "security"
+  },
+  {
    "id": "gen-security-contentManagement-contentManagementRepository",
    "label": "Content management repository",
    "entityType": "microsoft.graph.security.contentManagement.contentManagementRepository",
@@ -84787,6 +85345,198 @@
      }
     ]
    }
+  },
+  {
+   "id": "gen-security-contentManagement-contentPackage",
+   "label": "Content package",
+   "entityType": "microsoft.graph.security.contentManagement.contentPackage",
+   "tier": "generated",
+   "path": "/security/contentManagement/packages",
+   "itemPath": "/security/contentManagement/packages/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "author",
+     "categories",
+     "contentProductId",
+     "dependencies",
+     "description",
+     "descriptionHtml",
+     "displayName",
+     "firstPublishDateTime",
+     "icon",
+     "id",
+     "isDeprecated",
+     "isFeatured",
+     "isNew",
+     "isPreview",
+     "kind",
+     "lastPublishDateTime",
+     "mainTemplate",
+     "migratedToPackageId",
+     "providers",
+     "publisherDisplayName",
+     "source",
+     "support",
+     "version"
+    ],
+    "betaOnlyNavs": [
+     "contents"
+    ],
+    "baseTypes": [
+     "microsoft.graph.security.contentManagement.contentPackageBase",
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 2,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "security",
+   "subservice": "hunting-posture",
+   "area": "security"
+  },
+  {
+   "id": "gen-security-contentManagement-contentPackageBase",
+   "label": "Content package base",
+   "entityType": "microsoft.graph.security.contentManagement.contentPackageBase",
+   "tier": "generated",
+   "path": null,
+   "itemPath": null,
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "author",
+     "categories",
+     "contentProductId",
+     "description",
+     "descriptionHtml",
+     "icon",
+     "id",
+     "providers",
+     "publisherDisplayName",
+     "support"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 0,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "security",
+   "subservice": "hunting-posture",
+   "area": "security"
+  },
+  {
+   "id": "gen-security-contentManagement-installedContentItem",
+   "label": "Installed content item",
+   "entityType": "microsoft.graph.security.contentManagement.installedContentItem",
+   "tier": "generated",
+   "path": "/security/contentManagement/installedPackages/{id}/contents",
+   "itemPath": "/security/contentManagement/installedPackages/{id}/contents/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "contentProductId",
+     "id",
+     "installedDateTime",
+     "kind",
+     "lastModifiedDateTime",
+     "packageId",
+     "packageVersion",
+     "version"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 2,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "security",
+   "subservice": "hunting-posture",
+   "area": "security"
+  },
+  {
+   "id": "gen-security-contentManagement-installedContentPackage",
+   "label": "Installed content package",
+   "entityType": "microsoft.graph.security.contentManagement.installedContentPackage",
+   "tier": "generated",
+   "path": "/security/contentManagement/installedPackages",
+   "itemPath": "/security/contentManagement/installedPackages/{id}",
+   "altPaths": [],
+   "variants": [],
+   "ops": {
+    "actions": [],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "author",
+     "categories",
+     "contentProductId",
+     "dependencies",
+     "description",
+     "descriptionHtml",
+     "displayName",
+     "icon",
+     "id",
+     "installedDateTime",
+     "lastModifiedDateTime",
+     "mainTemplate",
+     "providers",
+     "publisherDisplayName",
+     "source",
+     "support",
+     "version"
+    ],
+    "betaOnlyNavs": [
+     "contents"
+    ],
+    "baseTypes": [
+     "microsoft.graph.security.contentManagement.contentPackageBase",
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 2,
+   "permissions": null,
+   "permissionsPath": null,
+   "docs": null,
+   "workload": "security",
+   "subservice": "hunting-posture",
+   "area": "security"
   },
   {
    "id": "gen-security-dataDiscoveryReport",
@@ -88929,6 +89679,57 @@
    }
   },
   {
+   "id": "gen-teamJoinRequest",
+   "label": "Team join request",
+   "entityType": "microsoft.graph.teamJoinRequest",
+   "tier": "generated",
+   "path": "/teams/{id}/joinRequests",
+   "itemPath": "/teams/{id}/joinRequests/{id}",
+   "altPaths": [
+    "/groups/{id}/team/joinRequests",
+    "/teamTemplateDefinition/{id}/teamDefinition/joinRequests",
+    "/directoryObjects/{id}/microsoft.graph.group/team/joinRequests"
+   ],
+   "variants": [],
+   "ops": {
+    "actions": [
+     "approve",
+     "reject"
+    ],
+    "functions": []
+   },
+   "scan": {
+    "status": "beta only",
+    "props": [],
+    "navs": {},
+    "betaOnlyProps": [
+     "id",
+     "requester",
+     "sponsors"
+    ],
+    "betaOnlyNavs": [],
+    "baseTypes": [
+     "microsoft.graph.entity"
+    ]
+   },
+   "links": 0,
+   "permissions": {
+    "delegated": "TeamMember.Read.All",
+    "application": ""
+   },
+   "permissionsPath": "/teams/{id}/joinrequests/{id}",
+   "docs": null,
+   "workload": "teams",
+   "subservice": "teams-channels",
+   "area": "teams",
+   "permCheck": {
+    "checked": [
+     "TeamMember.Read.All"
+    ],
+    "unknown": []
+   }
+  },
+  {
    "id": "gen-teamTemplate",
    "label": "Team template",
    "entityType": "microsoft.graph.teamTemplate",
@@ -92334,6 +93135,7 @@
      "expirationDateTime",
      "id",
      "intendedPurpose",
+     "keyAlgorithm",
      "keyName",
      "lastModifiedDateTime",
      "paddingScheme",
@@ -98910,6 +99712,18 @@
  ],
  "recentChanges": [
   {
+   "date": "2026-12-14",
+   "node": "group",
+   "kind": "props-added",
+   "text": "Group: new v1.0 property 'mailboxId'."
+  },
+  {
+   "date": "2026-12-14",
+   "node": null,
+   "kind": "graph-promoted",
+   "text": "Promoted from beta to v1.0: agentRegistration (copilot)."
+  },
+  {
    "date": "2026-11-28",
    "node": null,
    "kind": "permission-added",
@@ -99256,15 +100070,11 @@
    "node": "sensitivityLabel",
    "kind": "retargeted",
    "text": "Sensitivity label: curated type changed from microsoft.graph.security.sensitivityLabel to microsoft.graph.sensitivityLabel (v1.0). Scan results restarted."
-  },
-  {
-   "date": "2026-11-14",
-   "node": null,
-   "kind": "baseline",
-   "text": "First schema scan. Results recorded as the baseline."
   }
  ],
- "changedNodes": {},
+ "changedNodes": {
+  "group": "2026-12-14"
+ },
  "state": {
   "permissionNames": [
    "APIConnectors.Read.All",
@@ -101991,28 +102801,28 @@
   }
  },
  "coverage": {
-  "at": "2026-12-07T17:25:04+00:00",
-  "v1Types": 1264,
-  "betaOnlyTypes": 1369,
-  "onMap": 1264,
+  "at": "2026-12-14T23:06:03+00:00",
+  "v1Types": 1265,
+  "betaOnlyTypes": 1385,
+  "onMap": 1265,
   "curated": 156,
-  "betaOnMap": 1369,
+  "betaOnMap": 1385,
   "areas": [
    {
     "area": "deviceManagement",
     "v1": 136,
-    "betaOnly": 381,
+    "betaOnly": 382,
     "onMap": 136,
     "curated": 2,
-    "betaOnMap": 381
+    "betaOnMap": 382
    },
    {
     "area": "security",
     "v1": 112,
-    "betaOnly": 84,
+    "betaOnly": 90,
     "onMap": 112,
     "curated": 40,
-    "betaOnMap": 84
+    "betaOnMap": 90
    },
    {
     "area": "sites",
@@ -102033,10 +102843,10 @@
    {
     "area": "users",
     "v1": 88,
-    "betaOnly": 56,
+    "betaOnly": 57,
     "onMap": 88,
     "curated": 14,
-    "betaOnMap": 56
+    "betaOnMap": 57
    },
    {
     "area": "deviceAppManagement",
@@ -102081,10 +102891,10 @@
    {
     "area": "admin",
     "v1": 41,
-    "betaOnly": 70,
+    "betaOnly": 74,
     "onMap": 41,
     "curated": 6,
-    "betaOnMap": 70
+    "betaOnMap": 74
    },
    {
     "area": "communications",
@@ -102097,10 +102907,10 @@
    {
     "area": "teams",
     "v1": 32,
-    "betaOnly": 3,
+    "betaOnly": 5,
     "onMap": 32,
     "curated": 2,
-    "betaOnMap": 3
+    "betaOnMap": 5
    },
    {
     "area": "education",
@@ -102129,10 +102939,10 @@
    {
     "area": "authenticationMethodConfigurations",
     "v1": 18,
-    "betaOnly": 2,
+    "betaOnly": 3,
     "onMap": 18,
     "curated": 0,
-    "betaOnMap": 2
+    "betaOnMap": 3
    },
    {
     "area": "roleManagement",
@@ -102168,11 +102978,11 @@
    },
    {
     "area": "copilot",
-    "v1": 13,
-    "betaOnly": 31,
-    "onMap": 13,
+    "v1": 14,
+    "betaOnly": 30,
+    "onMap": 14,
     "curated": 1,
-    "betaOnMap": 31
+    "betaOnMap": 30
    },
    {
     "area": "servicePrincipals",
@@ -102623,6 +103433,14 @@
     "betaOnMap": 6
    },
    {
+    "area": "conditionalAccess",
+    "v1": 0,
+    "betaOnly": 6,
+    "onMap": 0,
+    "curated": 0,
+    "betaOnMap": 6
+   },
+   {
     "area": "security.dlp (namespace)",
     "v1": 0,
     "betaOnly": 6,
@@ -102632,14 +103450,6 @@
    },
    {
     "area": "agentRegistry",
-    "v1": 0,
-    "betaOnly": 4,
-    "onMap": 0,
-    "curated": 0,
-    "betaOnMap": 4
-   },
-   {
-    "area": "conditionalAccess",
     "v1": 0,
     "betaOnly": 4,
     "onMap": 0,
@@ -102988,7 +103798,7 @@
     "workload": "identity",
     "onMap": 208,
     "curated": 14,
-    "betaOnly": 194
+    "betaOnly": 195
    },
    {
     "workload": "governance",
@@ -103000,7 +103810,7 @@
     "workload": "policies",
     "onMap": 97,
     "curated": 7,
-    "betaOnly": 31
+    "betaOnly": 34
    },
    {
     "workload": "outlook",
@@ -103018,7 +103828,7 @@
     "workload": "teams",
     "onMap": 53,
     "curated": 5,
-    "betaOnly": 17
+    "betaOnly": 19
    },
    {
     "workload": "communications",
@@ -103048,7 +103858,7 @@
     "workload": "admin",
     "onMap": 41,
     "curated": 4,
-    "betaOnly": 28
+    "betaOnly": 32
    },
    {
     "workload": "reports",
@@ -103060,13 +103870,13 @@
     "workload": "security",
     "onMap": 66,
     "curated": 5,
-    "betaOnly": 149
+    "betaOnly": 155
    },
    {
     "workload": "devices",
     "onMap": 220,
     "curated": 2,
-    "betaOnly": 505
+    "betaOnly": 506
    },
    {
     "workload": "purview",
@@ -103076,9 +103886,9 @@
    },
    {
     "workload": "ai",
-    "onMap": 29,
+    "onMap": 30,
     "curated": 3,
-    "betaOnly": 84
+    "betaOnly": 83
    }
   ],
   "purview": {

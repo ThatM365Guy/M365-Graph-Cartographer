@@ -1,5 +1,17 @@
 [
  {
+  "date": "2026-12-14",
+  "node": "group",
+  "kind": "props-added",
+  "text": "Group: new v1.0 property 'mailboxId'."
+ },
+ {
+  "date": "2026-12-14",
+  "node": null,
+  "kind": "graph-promoted",
+  "text": "Promoted from beta to v1.0: agentRegistration (copilot)."
+ },
+ {
   "date": "2026-11-28",
   "node": null,
   "kind": "permission-added",
